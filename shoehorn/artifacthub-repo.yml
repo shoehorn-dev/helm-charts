@@ -7,3 +7,11 @@
 # of the last commit in the branch you set up changes.
 #
 repositoryID: e47a148e-cec9-4e56-bcc4-fb3f74fd7ffa
+
+# 0.2.2 was published with a changes annotation Artifact Hub cannot parse
+# (an unquoted description containing a colon). A published chart version
+# cannot be corrected, so it is left out of the index instead of failing
+# every time the repository is tracked.
+ignore:
+  - name: shoehorn
+    version: ^0\.2\.2$
