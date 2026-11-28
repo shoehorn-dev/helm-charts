@@ -25,6 +25,10 @@ on:
         description: 'Version override (default: dispatch payload, else resolved from the app source)'
         required: false
         type: string
+      app_version:
+        description: 'App (image) version, when it differs from the chart version (default: same as version)'
+        required: false
+        type: string
 
 env:
   REGISTRY: ghcr.io
@@ -96,6 +100,8 @@ jobs:
         env:
           INPUT_VERSION: ${{ inputs.version }}
           PAYLOAD_VERSION: ${{ github.event.client_payload.version }}
+          INPUT_APP_VERSION: ${{ inputs.app_version }}
+          PAYLOAD_APP_VERSION: ${{ github.event.client_payload.app_version }}
           CHART: ${{ steps.chart.outputs.name }}
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
@@ -126,9 +132,46 @@ jobs:
             exit 1
           fi
 
+          # The app version is the image tag the chart installs by default
+          # (v<appVersion>). It follows the chart version unless given: a chart
+          # can be released on its own, ahead of the images it installs.
+          APP_VERSION="${INPUT_APP_VERSION:-${PAYLOAD_APP_VERSION:-$VERSION}}"
+          APP_VERSION="${APP_VERSION#v}"
+
+          for v in "$VERSION" "$APP_VERSION"; do
+            if ! printf '%s' "$v" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+              echo "Not a version: '$v'" >&2
+              exit 1
+            fi
+          done
+
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=${CHART}-v${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "Version: $VERSION"
+          echo "Version:     $VERSION"
+          echo "App version: $APP_VERSION"
+
+      # A chart whose default image tag was never published installs into
+      # ImagePullBackOff (shoehorn-k8s-agent 0.7.0 shipped pointing at v0.7.0,
+      # which does not exist). Check before anything is pushed.
+      - name: Check the default image exists
+        env:
+          CHART: ${{ steps.chart.outputs.name }}
+          APP_VERSION: ${{ steps.version.outputs.app_version }}
+        run: |
+          case "$CHART" in
+            shoehorn) IMAGES="api web worker crawler forge cerbos" ;;
+            shoehorn-k8s-agent) IMAGES="k8s-agent" ;;
+          esac
+          for name in $IMAGES; do
+            IMAGE="docker.io/shoehorned/shoehorn-${name}:v${APP_VERSION}"
+            if ! docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
+              echo "Image not found: $IMAGE" >&2
+              echo "Publish it first, or pass app_version with the image version this chart should install." >&2
+              exit 1
+            fi
+            echo "Found $IMAGE"
+          done
 
       - name: Generate changelog from commits
         id: changelog
@@ -208,15 +251,16 @@ jobs:
         env:
           CHART_NAME: ${{ steps.chart.outputs.name }}
           VERSION: ${{ steps.version.outputs.version }}
+          APP_VERSION: ${{ steps.version.outputs.app_version }}
           AH_CHANGES_FILE: ${{ steps.changelog.outputs.ah_changes_file }}
         run: |
           CHART_FILE="${CHART_NAME}/Chart.yaml"
 
           sed -i "s/^version:.*/version: ${VERSION}/" "$CHART_FILE"
-          sed -i "s/^appVersion:.*/appVersion: \"${VERSION}\"/" "$CHART_FILE"
+          sed -i "s/^appVersion:.*/appVersion: \"${APP_VERSION}\"/" "$CHART_FILE"
 
           echo "Chart version: ${VERSION}"
-          echo "App version:   ${VERSION}"
+          echo "App version:   ${APP_VERSION}"
 
           python3 - "$CHART_FILE" "$AH_CHANGES_FILE" <<'PYEOF'
           import sys, re
