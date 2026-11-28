@@ -71,7 +71,7 @@ cerbos:
     enabled: true
     retentionPeriod: "720h"
 
-# PostgreSQL with RLS (Two-User Mode)
+# PostgreSQL (Two-User Mode)
 postgresql:
   enabled: true
   replicas: 1

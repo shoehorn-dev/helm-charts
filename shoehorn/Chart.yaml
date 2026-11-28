@@ -18,7 +18,6 @@ keywords:
   - self-hosted
   - backstage-alternative
   - event-driven
-  - multitenant
   - documentation
   - kubernetes
   - idp
@@ -71,6 +70,14 @@ annotations:
        url: https://shoehorn.dev/dashboard.png
 
   artifacthub.io/changes: |
+    - kind: fixed
+      description: "With meilisearch.tls.enabled, Meilisearch restarted forever and the API never started: the probes stayed on plain HTTP against an HTTPS-only server, and the services did not trust the chart-issued certificate. The probes now use HTTPS, and the API, worker, crawler and Forge trust the certificate's CA."
+    - kind: changed
+      description: "Breaking: the chart now refuses redpanda.replicas (or replicaCount.redpanda) above 1. The bundled Redpanda never formed a cluster: each extra replica started its own separate broker. Set it back to 1, or use redpanda.external for a multi-broker cluster."
+    - kind: changed
+      description: "Breaking: the chart now refuses redpanda.tls.enabled. The services connect to the bundled Redpanda over plaintext, so with TLS on they could not connect at all. Use redpanda.networkPolicy.enabled to keep other workloads off the broker."
+    - kind: fixed
+      description: "The README told you to generate secrets_encryption_key as hex, which makes the API exit at startup; it must be the base64 of 32 bytes, like auth_encryption_key. The Windows secret commands produced 16-character keys and are replaced."
     - kind: fixed
       description: "With an external PostgreSQL (postgresql.external.enabled), the API, crawler and Forge now connect on postgresql.external.port to postgresql.external.database, and migrations run as postgresql.external.user. They used to use port 5432 and the shoehorn database whatever was set, so a managed database on another port couldn't be reached."
     - kind: fixed
@@ -142,7 +149,7 @@ annotations:
     - kind: added
       description: Event-driven microservice architecture (API, Web, EventBus, Worker, Crawler, Forge)
     - kind: added
-      description: Multi-tenant PostgreSQL Row-Level Security (RLS) with two-user mode
+      description: PostgreSQL two-user mode (separate migration and runtime users)
     - kind: added
       description: Authentication via Zitadel OIDC, Okta, and Microsoft Entra ID
     - kind: added

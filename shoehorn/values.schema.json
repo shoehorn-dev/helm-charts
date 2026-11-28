@@ -585,7 +585,7 @@
         },
         "passwordSecretRef": {
           "$ref": "#/$defs/secretKeyRef",
-          "description": "Application user password (DB_PASSWORD) for the RLS-enforced app_user. Required."
+          "description": "Application user password (DB_PASSWORD) for app_user, the runtime user. Required."
         },
         "external": {
           "type": "object",

@@ -103,11 +103,11 @@ spec:
           value: {{ .Values.meilisearch.tls.keyFile | quote }}
         {{- end }}
         startupProbe:
-          {{- toYaml .Values.meilisearch.startupProbe | nindent 12 }}
+          {{- include "shoehorn.meilisearch.probe" (dict "root" . "probe" .Values.meilisearch.startupProbe) | nindent 12 }}
         livenessProbe:
-          {{- toYaml .Values.meilisearch.livenessProbe | nindent 12 }}
+          {{- include "shoehorn.meilisearch.probe" (dict "root" . "probe" .Values.meilisearch.livenessProbe) | nindent 12 }}
         readinessProbe:
-          {{- toYaml .Values.meilisearch.readinessProbe | nindent 12 }}
+          {{- include "shoehorn.meilisearch.probe" (dict "root" . "probe" .Values.meilisearch.readinessProbe) | nindent 12 }}
         resources:
           {{- toYaml .Values.meilisearch.resources | nindent 12 }}
         volumeMounts:

@@ -11,6 +11,10 @@ kubectl create namespace shoehorn
 # postgres_password and db_password must be URL-safe (they get embedded in
 # DATABASE_URL). Use `openssl rand -hex`, not `-base64`. Base64 produces `/`
 # characters that break the connection-string parser at the first one.
+#
+# auth_encryption_key and secrets_encryption_key are the opposite: each must be
+# the base64 encoding of exactly 32 bytes, so use `openssl rand -base64 32`.
+# The API exits at startup on any other length.
 kubectl create secret generic shoehorn-credentials -n shoehorn \
   --from-literal=postgres_password="$(openssl rand -hex 24)" \
   --from-literal=db_password="$(openssl rand -hex 24)" \
@@ -18,10 +22,12 @@ kubectl create secret generic shoehorn-credentials -n shoehorn \
   --from-literal=meilisearch_master_key="$(openssl rand -hex 32)" \
   --from-literal=jwt_secret="$(openssl rand -hex 32)" \
   --from-literal=auth_encryption_key="$(openssl rand -base64 32)" \
-  --from-literal=secrets_encryption_key="$(openssl rand -hex 32)"
+  --from-literal=secrets_encryption_key="$(openssl rand -base64 32)"
 
 # 2. Install. Replace YOUR_* placeholders with values from your Zitadel project
-#    (or switch to auth.provider=okta and use auth.okta.* instead).
+#    (or switch to auth.provider=okta and use auth.okta.* instead). The API
+#    fetches the IdP's OIDC discovery document at startup and won't become
+#    ready until it can, so these have to point at a real, reachable instance.
 #    If your cluster has no default StorageClass, add --set global.storageClass=YOUR_CLASS.
 helm install shoehorn oci://ghcr.io/shoehorn-dev/helm-charts/shoehorn \
   --namespace shoehorn \
@@ -39,7 +45,7 @@ The `--set` values above are the minimum the chart requires beyond credentials. 
 
 ## Introduction
 
-This chart deploys Shoehorn on a Kubernetes cluster using the [Helm](https://helm.sh) package manager. It bundles the Shoehorn microservices (api, web, worker, crawler, forge) along with PostgreSQL, Valkey, Meilisearch, and Redpanda.
+This chart deploys Shoehorn on a Kubernetes cluster using the [Helm](https://helm.sh) package manager. It bundles the Shoehorn microservices (api, web, worker, crawler, forge) and the Cerbos policy engine, along with PostgreSQL, Valkey, Meilisearch, and Redpanda.
 
 Container images live on [Docker Hub](https://hub.docker.com/u/shoehorned). The chart is published to `oci://ghcr.io/shoehorn-dev/helm-charts/shoehorn`.
 
@@ -52,7 +58,7 @@ Container images live on [Docker Hub](https://hub.docker.com/u/shoehorned). The 
   helm repo add traefik https://traefik.github.io/charts
   helm install traefik traefik/traefik --namespace traefik --create-namespace --version 36.0.0
   ```
-  Or skip ingress entirely and reach the app with `kubectl port-forward` (set `--set ingressRoute.enabled=false --set ingress.enabled=false`).
+  `ingressRoute.enabled` is on by default, and the chart refuses to install when the Traefik CRDs are missing. To install without any ingress, set `--set ingressRoute.enabled=false --set ingress.enabled=false`. `kubectl port-forward` then reaches the pods for health checks, but nobody can sign in: login only completes over the HTTPS callback on `global.domain`.
 - cert-manager (optional, for automatic TLS). Install [out-of-band](#cert-manager-bundling-is-unsupported).
 - A Kubernetes Secret with credentials (see [Secrets](#secrets)). On Windows without `openssl`, see [Generating secrets on Windows](#generating-secrets-on-windows).
 
@@ -65,10 +71,14 @@ helm install shoehorn oci://ghcr.io/shoehorn-dev/helm-charts/shoehorn \
   --wait
 ```
 
-Two example values files ship with the chart:
+Example values files ship with the chart:
 
-- [`examples/values-minimal.yaml`](examples/values-minimal.yaml): single Secret, no persistence, dev-friendly
+- [`examples/values-minimal.yaml`](examples/values-minimal.yaml): single Secret, chart defaults everywhere else
+- [`examples/values-production.yaml`](examples/values-production.yaml): replicas, resources and autoscaling for production, every Secret ref spelled out
+- [`examples/values-production-tls.yaml`](examples/values-production-tls.yaml): gRPC mTLS between services through cert-manager, HTTPS ingress
+- [`examples/values-external-db.yaml`](examples/values-external-db.yaml): managed PostgreSQL, Valkey, Meilisearch and Kafka instead of the bundled ones
 - [`examples/values-eso-vault.yaml`](examples/values-eso-vault.yaml): per-credential Secrets via External Secrets Operator + Vault
+- [`examples/values-okta.yaml`](examples/values-okta.yaml), [`examples/values-entraid.yaml`](examples/values-entraid.yaml), [`examples/values-keycloak.yaml`](examples/values-keycloak.yaml): one per identity provider
 
 Verify the install:
 
@@ -83,7 +93,7 @@ kubectl get ingressroute -n shoehorn   # or: kubectl get ingress -n shoehorn
 helm uninstall shoehorn -n shoehorn
 ```
 
-The PostgreSQL StatefulSet carries `helm.sh/resource-policy: keep`, so the database survives `helm uninstall`. A reinstall reattaches the same PVC.
+The PostgreSQL StatefulSet carries `helm.sh/resource-policy: keep`, so the database keeps running after `helm uninstall`. A reinstall under the same release name and namespace picks it up again with its data. The `shoehorn-backend-overrides` ConfigMap is kept the same way, and Kubernetes never deletes a StatefulSet's PVCs on its own, so the Meilisearch, Valkey and Redpanda volumes stay too.
 
 To drop the database explicitly:
 
@@ -95,7 +105,7 @@ kubectl delete namespace shoehorn
 
 ## Secrets
 
-The chart never creates Secrets. It only references them. Each credential has a typed `*SecretRef` block matching Kubernetes' native `valueFrom.secretKeyRef`:
+The chart never creates credential Secrets. It only references them. (The two exceptions hold no platform credentials: image pull Secrets when `registryCredentials.enabled` is set, and the certificate Secrets cert-manager writes when TLS is on.) Each credential has a typed `*SecretRef` block matching Kubernetes' native `valueFrom.secretKeyRef`:
 
 ```yaml
 <thing>SecretRef:
@@ -113,37 +123,45 @@ Two workflows:
 
 | Env var | Values path | Notes |
 |---|---|---|
-| `POSTGRES_PASSWORD` | `postgresql.superuserPasswordSecretRef` | `shoehorn_user`, BYPASSRLS, runs migrations |
-| `DB_PASSWORD` | `postgresql.passwordSecretRef` | `app_user`, NOBYPASSRLS, runtime queries |
+| `POSTGRES_PASSWORD` | `postgresql.superuserPasswordSecretRef` | Required. `shoehorn_user`, runs migrations |
+| `DB_PASSWORD` | `postgresql.passwordSecretRef` | Required. `app_user`, runtime queries |
 | `VALKEY_PASSWORD` | `valkey.passwordSecretRef` | |
-| `MEILI_MASTER_KEY` | `meilisearch.masterKeySecretRef` | Same value used by server and clients |
+| `MEILI_MASTER_KEY`, `MEILISEARCH_MASTER_KEY` | `meilisearch.masterKeySecretRef` | Same value used by the server and its clients |
 | `JWT_SECRET` | `auth.session.jwtSecretRef` | Required |
-| `AUTH_ENCRYPTION_KEY` | `auth.session.encryptionKeyRef` | Required |
-| `SECRETS_ENCRYPTION_KEY` | `auth.session.secretsEncryptionKeyRef` | Required |
+| `AUTH_ENCRYPTION_KEY` | `auth.session.encryptionKeyRef` | Required. Base64 of exactly 32 bytes |
+| `SECRETS_ENCRYPTION_KEY` | `auth.session.secretsEncryptionKeyRef` | Required. Base64 of exactly 32 bytes |
 | `ZITADEL_SERVICE_USER_PAT` | `auth.zitadel.serviceUserPatSecretRef` | Optional, for orgdata sync |
 | `OKTA_CLIENT_SECRET` | `auth.okta.clientSecretRef` | Required when `auth.provider=okta` |
 | `OKTA_API_TOKEN` | `auth.okta.apiTokenSecretRef` | Optional, for Okta orgdata sync |
+| `ENTRA_CLIENT_SECRET` | `auth.entraId.clientSecretRef` | Required when `auth.provider=entra-id` |
+| `KEYCLOAK_CLIENT_SECRET` | `auth.keycloak.clientSecretRef` | Required when `auth.provider=keycloak` |
+| `KEYCLOAK_ADMIN_CLIENT_SECRET` | `auth.keycloak.adminClientSecretRef` | Optional, for Keycloak orgdata sync |
 | `ARGOCD_TOKEN` | `auth.argocd.tokenSecretRef` | Optional |
 | `UPCLOUD_TOKEN` | `cloudProviders.upcloud.tokenSecretRef` | Required when `cloudProviders.upcloud.enabled` |
 | `SMTP_PASSWORD` | `smtp.passwordSecretRef` | Required when `smtp.enabled` |
+| `NOTIFICATIONS_SECRET_<NAME>` | `notifications.secrets[].secretRef` | One per entry, referenced from a subscription as `secret://<name>` |
+
+`global.tracing.caSecretRef` uses the same `name`/`key` shape, but the CA is mounted as a file instead of an env var.
 
 Public identifiers (`auth.github.appId`, `auth.github.installationId`, `auth.zitadel.projectId`, `auth.zitadel.clientId`) are plain values, not Secret references.
 
 ### Generating secrets on Windows
 
-The TL;DR uses `openssl rand`, which isn't on stock Windows. PowerShell equivalent:
+The TL;DR uses `openssl rand`, which isn't on stock Windows. PowerShell equivalent (works on Windows PowerShell 5.1 and PowerShell 7):
 
 ```powershell
-function New-Hex { param([int]$Bytes) -join ((48..57)+(97..102) | Get-Random -Count ($Bytes * 2) | ForEach-Object { [char]$_ }) }
+function New-Bytes  { param([int]$Count) $b = New-Object byte[] $Count; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); return ,$b }
+function New-Hex    { param([int]$Bytes) [BitConverter]::ToString((New-Bytes $Bytes)).Replace('-', '').ToLower() }
+function New-Base64 { param([int]$Bytes) [Convert]::ToBase64String((New-Bytes $Bytes)) }
 
 kubectl create secret generic shoehorn-credentials -n shoehorn `
-  --from-literal=postgres_password=(New-Hex 16) `
-  --from-literal=db_password=(New-Hex 16) `
-  --from-literal=valkey_password=(New-Hex 16) `
+  --from-literal=postgres_password=(New-Hex 24) `
+  --from-literal=db_password=(New-Hex 24) `
+  --from-literal=valkey_password=(New-Hex 24) `
   --from-literal=meilisearch_master_key=(New-Hex 32) `
   --from-literal=jwt_secret=(New-Hex 32) `
-  --from-literal=auth_encryption_key=(New-Hex 32) `
-  --from-literal=secrets_encryption_key=(New-Hex 32)
+  --from-literal=auth_encryption_key=(New-Base64 32) `
+  --from-literal=secrets_encryption_key=(New-Base64 32)
 ```
 
 ### File-based credentials
@@ -173,13 +191,13 @@ Key parameters:
 
 | Parameter | Description | Default |
 |---|---|---|
-| `global.domain` | Hostname users reach Shoehorn at (no default; chart fails fast if unset, e.g. `idp.acme.internal`) | _(required)_ |
+| `global.domain` | Hostname users reach Shoehorn at, e.g. `idp.acme.internal`. The chart fails fast if it's empty or left at the `idp.example.com` placeholder | _(required)_ |
 | `global.organization.slug` | URL-safe org identifier (required) | `""` |
 | `global.storageClass` | Default storage class for PVCs | `""` |
 | `global.annotations` | Catalog annotations (`shoehorn.dev/` prefixed) applied to every workload; per-service `<svc>.annotations` keys override | `{}` |
 | `secret.defaultName` | Fallback Secret name for refs without `name:` | `""` |
-| `auth.provider` | `zitadel`, `okta`, or `entra-id` (see `examples/values-entraid.yaml`) | `zitadel` |
-| `auth.audience` | Expected JWT audience; empty defaults to the provider's client_id | `""` |
+| `auth.provider` | `zitadel`, `okta`, `entra-id`, or `keycloak` | `zitadel` |
+| `auth.audience` | Expected JWT audience. Empty uses the provider's client_id, or `api://default` on Okta's default authorization server. Required for Keycloak | `""` |
 | `ingressRoute.enabled` | Traefik IngressRoute | `true` |
 | `ingress.enabled` | Standard Kubernetes Ingress | `false` |
 | `httpRoute.apiRequestTimeout` | Request timeout on the API and MCP routes (Gateway API v1.2+); `""` keeps the gateway's default | `40s` |
@@ -193,8 +211,8 @@ Key parameters:
 | `valkey.external.enabled` | Use external Redis/Valkey | `false` |
 | `meilisearch.external.enabled` | Use Meilisearch Cloud | `false` |
 | `redpanda.external.enabled` | Use external Kafka/Redpanda | `false` |
-| `redpanda.topicPartitions` | Partitions per topic (raise for multi-broker) | `1` |
-| `redpanda.replicationFactor` | Replication factor for created topics | `1` |
+| `redpanda.topicPartitions` | Partitions per topic. Keep at `1` on the bundled broker | `1` |
+| `redpanda.replicationFactor` | Replication factor for created topics. Keep at `1` on the bundled broker | `1` |
 | `redpanda.topicRetentionMs` | Topic retention window, ms | `86400000` |
 | `redpanda.topicRetentionBytes` | Topic retention cap per partition, bytes | `134217728` |
 | `redpanda.developerMode` | Run Redpanda in developer mode (no fsync) | `false` |
@@ -205,22 +223,24 @@ Key parameters:
 | `global.mtls.enabled` | gRPC mTLS between services | `false` |
 | `auth.orgdata.enabled` | Sync users and teams from IdPs | `false` |
 
-Per-service overrides (`api`, `web`, `worker`, `crawler`, `forge`) accept `replicaCount`, `autoscaling`, `resources`, `env`, and `logLevel`.
+Each service block (`api`, `web`, `worker`, `crawler`, `forge`) accepts `image`, `resources`, `autoscaling`, `annotations`, and its probes; all but `web` also take `logLevel`. Replica counts live in one place, `replicaCount.<service>`.
+
+`<service>.env` is not a free-form list: the chart reads only the keys shown in [`values.yaml`](values.yaml) and ignores anything else. To set another environment variable on the backend services, add it to the `shoehorn-backend-overrides` ConfigMap. The api, worker, crawler and forge pods load it after the chart's own ConfigMap, and it survives upgrades and `helm uninstall`. Restart the pods to pick up a change.
 
 The chart fails template rendering when a required `*SecretRef` can't resolve to a Secret name, or when an auth provider is missing required fields. Errors surface as plain messages in `helm install` output.
 
-### Multi-tenancy
-
-PostgreSQL Row-Level Security is always on. There is no toggle. Runtime services connect as `app_user` (NOBYPASSRLS); migrations run as `shoehorn_user` (BYPASSRLS). Both passwords are required (`postgres_password`, `db_password`).
-
-For single-tenant deployments, RLS still runs but the middleware injects a fixed tenant ID derived from `global.organization.slug`.
-
 ### Identity providers
 
-Supported: Zitadel (default), Okta. See:
+Supported: Zitadel (default), Okta, Microsoft Entra ID, and Keycloak. Set `auth.provider` and fill in the matching `auth.<provider>` block:
 
-- [`examples/values-okta.yaml`](examples/values-okta.yaml)
-- [Okta integration guide](https://docs.shoehorn.dev/integrations/okta)
+| Provider | `auth.provider` | Example values | Setup guide |
+|---|---|---|---|
+| Zitadel | `zitadel` | [`values-minimal.yaml`](examples/values-minimal.yaml) | |
+| Okta | `okta` | [`values-okta.yaml`](examples/values-okta.yaml) | [Okta](https://docs.shoehorn.dev/integrations/okta) |
+| Microsoft Entra ID | `entra-id` | [`values-entraid.yaml`](examples/values-entraid.yaml) | [Entra ID](https://docs.shoehorn.dev/integrations/entra-id) |
+| Keycloak | `keycloak` | [`values-keycloak.yaml`](examples/values-keycloak.yaml) | [Keycloak](https://docs.shoehorn.dev/integrations/keycloak) |
+
+Keycloak doesn't put the client ID in a token's audience by default, so `auth.audience` is required there.
 
 ### First login
 
@@ -234,8 +254,6 @@ Every login goes through your IdP via OIDC. There's no local-user or port-forwar
 Without one of these set, no one can reach `/admin/directory/roles` to grant access after install. `helm install`/`helm upgrade` prints the resolved bootstrap account (or a warning if neither is set) in its NOTES. After the first login, manage roles at `https://<global.domain>/admin/directory/roles`.
 
 ### MCP (Model Context Protocol)
-
-Ships from platform v0.7.0. The chart's `appVersion` is still 0.6.0 as of this README, so on today's published chart these settings render but have no effect until you upgrade.
 
 `auth.mcp.enabled` is on by default: it lets MCP clients sign in to `/mcp` with an OIDC bearer token from your IdP, alongside personal access tokens, which keep working either way. If the audience or the public MCP URL can't be resolved, the platform logs a warning and falls back to personal access tokens only instead of refusing to start; set `auth.mcp.enabled` explicitly to turn that warning into a startup error once you depend on OAuth.
 
@@ -418,29 +436,35 @@ certManager:
 global:
   mtls:
     issuerKind: Issuer
+postgresql:
+  tls:
+    issuerKind: Issuer   # only when postgresql.tls.enabled
+meilisearch:
+  tls:
+    issuerKind: Issuer   # only when meilisearch.tls.enabled
 ```
 
-### Scaling Redpanda past one broker
+### The bundled Redpanda is a single broker
 
-`redpanda.replicas` defaults to `1` (single broker). To run a real cluster, set it to `3` and raise `redpanda.replicationFactor` to `3` so topics are actually replicated. Redpanda uses pod anti-affinity, so each replica needs its own node: on 1- or 2-node clusters the extra replicas stay `Pending`. Scale the node pool first.
+Keep `redpanda.replicas` at `1`; the chart refuses to render with more. The bundled StatefulSet has no cluster configuration, so extra replicas would not join the first one: each would start as its own separate one-broker cluster. For a replicated, multi-broker setup, run Redpanda or Kafka outside the chart and point the services at it with `redpanda.external.enabled` and `redpanda.external.brokers` (see [`examples/values-external-db.yaml`](examples/values-external-db.yaml)).
 
 ### Redpanda production mode and persistence
 
-`redpanda.developerMode` defaults to `false`, so Redpanda runs with fsync durability and the production checks on. Keep `redpanda.persistence.enabled: true` (the default) so the event bus survives pod restarts.
+`redpanda.developerMode` defaults to `false`, so Redpanda runs with fsync durability and the production checks on. Keep `redpanda.persistence.enabled: true` (the default) so queued events survive pod restarts.
 
-Set `redpanda.developerMode: true` only for throwaway local or CI installs where losing the bus on restart is fine. The setting takes effect when the Redpanda pod next restarts.
+Set `redpanda.developerMode: true` only for throwaway local or CI installs where losing queued events on restart is fine. The setting takes effect when the Redpanda pod next restarts.
 
-`redpanda.topicPartitions` (default `1`) sets the partition count for topics the worker creates on startup. One partition fits a single broker. Raise it (with a matching `redpanda.replicationFactor`) only on a multi-broker cluster. Partition count applies to new topics only: existing topics keep theirs until recreated.
+`redpanda.topicPartitions` and `redpanda.replicationFactor` (both default `1`) apply to the topics the worker creates on startup. Leave them at `1` on the bundled broker. Raise them only against an external multi-broker cluster. Partition count applies to new topics only: existing topics keep theirs until recreated.
 
-`redpanda.topicRetentionMs`, `topicRetentionBytes`, `topicSegmentBytes`, and `topicSegmentMs` cap how much the event bus keeps on disk. Defaults hold roughly a day per topic with a 128 MiB-per-partition ceiling. The worker applies these to existing topics on startup, so changing them takes effect on the next worker restart without recreating topics. Tune retention down for tighter installs or up for longer replay/compliance windows.
+`redpanda.topicRetentionMs`, `topicRetentionBytes`, `topicSegmentBytes`, and `topicSegmentMs` cap how much Redpanda keeps on disk. Defaults hold roughly a day per topic with a 128 MiB-per-partition ceiling. The worker applies these to existing topics on startup, so changing them takes effect on the next worker restart without recreating topics. Tune retention down for tighter installs or up for longer replay/compliance windows.
 
-### Securing the event bus
+### Securing Redpanda
 
-The event bus briefly carries user records (names, emails) on the way to the search index, and with persistence on, that data sits on the Redpanda PVC for the retention window. Two things worth setting in production:
+Events briefly carry user records (names, emails) through Redpanda on the way to the search index, and with persistence on, that data sits on the Redpanda PVC for the retention window. Two things worth setting in production:
 
 - **Encrypted storage.** Point `redpanda.persistence.storageClass` at a storage class that encrypts at rest.
 
-- **Network policy.** The Kafka API has no authentication, so any pod that can reach it can read or write topics. Set `redpanda.networkPolicy.enabled: true` to restrict ingress to Shoehorn's own namespaces. It needs a CNI that enforces NetworkPolicy (Cilium, Calico, etc.); on clusters without one it's a harmless no-op.
+- **Network policy.** The Kafka API has no authentication or TLS (the chart refuses `redpanda.tls.enabled`, because the services only speak plaintext to the bundled broker), so any pod that can reach it can read or write topics. Set `redpanda.networkPolicy.enabled: true` to restrict ingress to pods in the release namespace. It needs a CNI that enforces NetworkPolicy (Cilium, Calico, etc.); on clusters without one it's a harmless no-op.
 
 ### Real client IPs need `global.trustedProxies`
 
