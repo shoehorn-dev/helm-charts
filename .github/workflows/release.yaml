@@ -272,6 +272,12 @@ jobs:
           with open(chart_file, 'r') as f:
               content = f.read()
 
+          # The pattern below only consumes complete lines. Without a final
+          # newline the block's last line survives the replacement and ends
+          # up glued onto the new entries.
+          if not content.endswith('\n'):
+              content += '\n'
+
           # Consume the whole YAML literal block (any line indented >=4 spaces).
           pattern = r'(  artifacthub\.io/changes: \|)\n(?:    .*\n)+'
           replacement = f'  artifacthub.io/changes: |\n{new_changes}'
