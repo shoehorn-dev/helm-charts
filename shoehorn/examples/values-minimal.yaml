@@ -109,7 +109,7 @@ extraVolumeMounts:
 #     --from-literal=meilisearch_master_key=$(openssl rand -hex 32) \
 #     --from-literal=valkey_password=$(openssl rand -hex 16) \
 #     --from-literal=jwt_secret=$(openssl rand -hex 32) \
-#     --from-literal=auth_encryption_key=$(openssl rand -hex 32) \
-#     --from-literal=secrets_encryption_key=$(openssl rand -hex 32) \
+#     --from-literal=auth_encryption_key=$(openssl rand -base64 32) \
+#     --from-literal=secrets_encryption_key=$(openssl rand -base64 32) \
 #     --from-file=github_app_private_key=/path/to/private-key.pem
 # ============================================================================

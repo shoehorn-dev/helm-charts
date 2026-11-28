@@ -315,6 +315,19 @@ shoehorn_user
 {{- end }}
 
 {{/*
+A Meilisearch probe. With meilisearch.tls.enabled the server only answers
+HTTPS, so an httpGet probe gets scheme HTTPS unless the values set one.
+Usage: {{ include "shoehorn.meilisearch.probe" (dict "root" . "probe" .Values.meilisearch.livenessProbe) }}
+*/}}
+{{- define "shoehorn.meilisearch.probe" -}}
+{{- $probe := deepCopy .probe -}}
+{{- if and .root.Values.meilisearch.tls.enabled $probe.httpGet (not $probe.httpGet.scheme) -}}
+{{- $_ := set $probe.httpGet "scheme" "HTTPS" -}}
+{{- end -}}
+{{- toYaml $probe -}}
+{{- end }}
+
+{{/*
 Valkey host - returns external host or internal service name
 */}}
 {{- define "shoehorn.valkey.host" -}}
@@ -493,6 +506,20 @@ Each *SecretRef is validated by the shoehorn.secretRef helper itself when called
     {{- if not $crd -}}
       {{- fail "\n\ningressRoute.enabled is true but the Traefik CRD ingressroutes.traefik.io is not installed in this cluster. Either install Traefik (see chart README Prerequisites) or switch to standard Ingress: --set ingressRoute.enabled=false --set ingress.enabled=true." -}}
     {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- if and .Values.redpanda.enabled (not .Values.redpanda.external.enabled) -}}
+  {{/* The bundled broker config has no seed servers and every pod advertises
+       redpanda-0, so extra replicas each form their own one-broker cluster. */}}
+  {{- $replicasKey := ternary "replicaCount.redpanda" "redpanda.replicas" (not (empty .Values.replicaCount.redpanda)) -}}
+  {{- $replicas := .Values.replicaCount.redpanda | default .Values.redpanda.replicas | int -}}
+  {{- if gt $replicas 1 -}}
+    {{- fail (printf "\n\n%s is %d, but the bundled Redpanda only runs as a single broker: extra replicas would each start their own separate cluster. Set it back to 1, or run a multi-broker cluster outside the chart and point the services at it with redpanda.external.enabled=true and redpanda.external.brokers." $replicasKey $replicas) -}}
+  {{- end -}}
+  {{/* The services have no Kafka TLS client settings, so they would speak
+       plaintext to a TLS-only listener and never connect. */}}
+  {{- if .Values.redpanda.tls.enabled -}}
+    {{- fail "\n\nredpanda.tls.enabled is not supported: the Shoehorn services connect to the bundled Redpanda over plaintext and cannot reach a TLS-only listener. Set redpanda.tls.enabled=false. To keep other workloads off the broker, set redpanda.networkPolicy.enabled=true." -}}
   {{- end -}}
 {{- end -}}
 {{- if eq .Values.auth.provider "zitadel" -}}

@@ -164,6 +164,7 @@ spec:
           value: {{ .Values.global.mtls.caFile | quote }}
         {{- end }}
         {{- include "shoehorn.tracingCaEnv" . | nindent 8 }}
+        {{- include "shoehorn.meilisearchCaEnv" . | nindent 8 }}
 
         # UpCloud: this flag alone is what registers the cloud-discovery janitor
         # (cmd/worker/wiring.go gates SetCloudJanitorJob on it). Without it the
@@ -178,10 +179,11 @@ spec:
           value: "true"
         {{- end }}
 
-        {{- if or .Values.global.mtls.enabled (include "shoehorn.tracingCaConfigured" .) }}
+        {{- if or .Values.global.mtls.enabled (include "shoehorn.tracingCaConfigured" .) (include "shoehorn.meilisearchCaConfigured" .) }}
         volumeMounts:
         {{- include "shoehorn.grpcMtlsVolumeMounts" . | nindent 8 }}
         {{- include "shoehorn.tracingCaVolumeMounts" . | nindent 8 }}
+        {{- include "shoehorn.meilisearchCaVolumeMounts" . | nindent 8 }}
         {{- end }}
 
         livenessProbe:
@@ -190,10 +192,11 @@ spec:
           {{- toYaml .Values.worker.readinessProbe | nindent 12 }}
         resources:
           {{- toYaml .Values.worker.resources | nindent 12 }}
-      {{- if or .Values.global.mtls.enabled (include "shoehorn.tracingCaConfigured" .) }}
+      {{- if or .Values.global.mtls.enabled (include "shoehorn.tracingCaConfigured" .) (include "shoehorn.meilisearchCaConfigured" .) }}
       volumes:
       {{- include "shoehorn.grpcMtlsVolumes" . | nindent 6 }}
       {{- include "shoehorn.tracingCaVolumes" . | nindent 6 }}
+      {{- include "shoehorn.meilisearchCaVolumes" . | nindent 6 }}
       {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:

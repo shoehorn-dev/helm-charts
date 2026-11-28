@@ -545,8 +545,8 @@ postgresql:
   annotations: {}
   enabled: true
   # Two-user model:
-  #   superuserPasswordSecretRef → POSTGRES_PASSWORD (shoehorn_user, BYPASSRLS, migrations)
-  #   passwordSecretRef          → DB_PASSWORD       (app_user, NOBYPASSRLS, runtime)
+  #   superuserPasswordSecretRef → POSTGRES_PASSWORD (shoehorn_user, migrations)
+  #   passwordSecretRef          → DB_PASSWORD       (app_user, runtime)
   #
   # Both values get embedded in DATABASE_URL / MIGRATION_DATABASE_URL as
   # `postgresql://user:password@host:port/db`. The chart does NOT URL-encode
@@ -688,6 +688,10 @@ meilisearch:
     host: ""
     port: 7700
     protocol: "https"
+  # Serve the bundled Meilisearch over HTTPS. With createCertificate the chart
+  # issues the certificate through cert-manager and the services trust its CA.
+  # With your own certificate (createCertificate: false), it has to be signed
+  # by a CA the services already trust.
   tls:
     enabled: false
     createCertificate: true
@@ -760,9 +764,9 @@ redpanda:
   enabled: true
   # Keep false in production. true is for throwaway local installs only.
   developerMode: false
-  # Partitions per topic. 1 fits a single broker; raise for a multi-broker cluster.
+  # Partitions per topic. Keep at 1 on the bundled broker; raise only against an external multi-broker cluster.
   topicPartitions: 1
-  # Replication factor for created topics. Keep at 1 for a single broker; raise to match a multi-broker cluster.
+  # Replication factor for created topics. Keep at 1 on the bundled broker; raise only against an external multi-broker cluster.
   replicationFactor: 1
   # Per-topic retention/segment caps. Keep disk bounded; tune for compliance or tighter installs.
   topicRetentionMs: 86400000     # 1 day
@@ -782,7 +786,8 @@ redpanda:
     enabled: true
     size: 20Gi
     storageClass: ""
-  # Single broker by default. Raise only with a 3+ node cluster (needs matching replicationFactor and pod anti-affinity headroom).
+  # Keep at 1; the chart refuses more. The bundled broker has no cluster
+  # configuration. For multiple brokers, use `external` below.
   replicas: 1
   podSecurityContext:
     fsGroup: 101
@@ -808,6 +813,8 @@ redpanda:
   external:
     enabled: false
     brokers: ""           # e.g. "broker-1.example.com:9092,broker-2.example.com:9092"
+  # Not supported: the services connect to the bundled broker over plaintext,
+  # so the chart refuses enabled: true. Use networkPolicy above instead.
   tls:
     enabled: false
     createCertificate: true

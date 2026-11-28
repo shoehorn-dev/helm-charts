@@ -1,0 +1,104 @@
+suite: services trust the bundled Meilisearch certificate
+templates:
+  - templates/deployment-api.yaml
+  - templates/deployment-worker.yaml
+  - templates/deployment-crawler.yaml
+  - templates/deployment-forge.yaml
+  # The checksum/config annotations include the backend ConfigMap.
+  - templates/configmap-backend.yaml
+release:
+  name: test-release
+  namespace: test-ns
+set:
+  # Chart refuses to default to :latest, so component renders need an explicit tag.
+  image.tag: 0.0.0-test
+  global.domain: idp.acme.test
+  auth.provider: zitadel
+  auth.zitadel.projectId: test
+  auth.zitadel.clientId: test
+  auth.zitadel.externalUrl: https://example.test
+  secret.defaultName: shoehorn-shared
+tests:
+  # The chart-issued Meilisearch certificate is signed by a private CA. The
+  # services verify it against the system trust store, so without the CA the
+  # worker never turns ready ("certificate signed by unknown authority").
+  # SSL_CERT_DIR adds the CA and keeps the system directory, so public
+  # endpoints such as the identity provider still verify.
+  - it: mounts the Meilisearch CA and adds it to the trusted directories
+    set:
+      meilisearch.tls.enabled: true
+    templates:
+      - templates/deployment-api.yaml
+      - templates/deployment-worker.yaml
+      - templates/deployment-crawler.yaml
+      - templates/deployment-forge.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SSL_CERT_DIR
+            value: "/etc/shoehorn/meilisearch-ca:/etc/ssl/certs"
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: meilisearch-ca
+            mountPath: /etc/shoehorn/meilisearch-ca
+            readOnly: true
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: meilisearch-ca
+            secret:
+              secretName: test-release-shoehorn-meilisearch-tls-cert
+              items:
+                - key: ca.crt
+                  path: ca.crt
+              defaultMode: 0444
+
+  - it: adds nothing when Meilisearch TLS is off
+    templates:
+      - templates/deployment-api.yaml
+      - templates/deployment-worker.yaml
+      - templates/deployment-crawler.yaml
+      - templates/deployment-forge.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SSL_CERT_DIR
+          any: true
+
+  # A certificate the operator supplies is theirs to get trusted; its Secret
+  # may hold no ca.crt, and mounting a missing key would block the pod.
+  - it: adds nothing when the certificate is not issued by the chart
+    set:
+      meilisearch.tls.enabled: true
+      meilisearch.tls.createCertificate: false
+    templates:
+      - templates/deployment-api.yaml
+      - templates/deployment-worker.yaml
+      - templates/deployment-crawler.yaml
+      - templates/deployment-forge.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SSL_CERT_DIR
+          any: true
+
+  - it: adds nothing for an external Meilisearch
+    set:
+      meilisearch.tls.enabled: true
+      meilisearch.external.enabled: true
+      meilisearch.external.host: search.example.com
+    templates:
+      - templates/deployment-api.yaml
+      - templates/deployment-worker.yaml
+      - templates/deployment-crawler.yaml
+      - templates/deployment-forge.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SSL_CERT_DIR
+          any: true

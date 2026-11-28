@@ -1,0 +1,87 @@
+suite: meilisearch probes follow meilisearch.tls
+release:
+  name: test-release
+  namespace: test-ns
+templates:
+  - templates/statefulset-meilisearch.yaml
+set:
+  meilisearch.masterKeySecretRef:
+    name: my-search-secret
+    key: meili_key
+tests:
+  - it: leaves the probes on plain HTTP by default
+    documentIndex: 1
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.scheme
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.scheme
+      - notExists:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.scheme
+
+  # With TLS on Meilisearch only answers HTTPS, so a plain HTTP probe fails
+  # and the kubelet restarts the pod before it ever becomes ready.
+  - it: probes over HTTPS when meilisearch.tls.enabled
+    documentIndex: 1
+    set:
+      meilisearch.tls.enabled: true
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.scheme
+          value: HTTPS
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.scheme
+          value: HTTPS
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.scheme
+          value: HTTPS
+
+  - it: keeps the rest of each probe when adding the scheme
+    documentIndex: 1
+    set:
+      meilisearch.tls.enabled: true
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe
+          value:
+            httpGet:
+              path: /health
+              port: 7700
+              scheme: HTTPS
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            failureThreshold: 30
+            timeoutSeconds: 3
+
+  - it: leaves a probe that is not httpGet alone
+    documentIndex: 1
+    set:
+      meilisearch.tls.enabled: true
+      # null drops the default httpGet; Helm merges maps otherwise.
+      meilisearch.livenessProbe:
+        httpGet: null
+        initialDelaySeconds: null
+        tcpSocket:
+          port: 7700
+        periodSeconds: 10
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe
+          value:
+            tcpSocket:
+              port: 7700
+            periodSeconds: 10
+
+  - it: keeps a scheme the values set explicitly
+    documentIndex: 1
+    set:
+      meilisearch.tls.enabled: true
+      meilisearch.readinessProbe:
+        httpGet:
+          path: /health
+          port: 7700
+          scheme: HTTP
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.scheme
+          value: HTTP

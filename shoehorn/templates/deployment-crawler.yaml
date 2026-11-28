@@ -123,6 +123,7 @@ spec:
           value: {{ .Values.global.mtls.caFile | quote }}
         {{- end }}
         {{- include "shoehorn.tracingCaEnv" . | nindent 8 }}
+        {{- include "shoehorn.meilisearchCaEnv" . | nindent 8 }}
 
         # GitHub Integration
         {{- if .Values.auth.github.appId }}
@@ -165,6 +166,7 @@ spec:
         {{- include "shoehorn.extraVolumeMounts" . | nindent 8 }}
         {{- include "shoehorn.grpcMtlsVolumeMounts" . | nindent 8 }}
         {{- include "shoehorn.tracingCaVolumeMounts" . | nindent 8 }}
+        {{- include "shoehorn.meilisearchCaVolumeMounts" . | nindent 8 }}
 
         livenessProbe:
           {{- toYaml .Values.crawler.livenessProbe | nindent 12 }}
@@ -176,6 +178,7 @@ spec:
       {{- include "shoehorn.extraVolumes" . | nindent 6 }}
       {{- include "shoehorn.grpcMtlsVolumes" . | nindent 6 }}
       {{- include "shoehorn.tracingCaVolumes" . | nindent 6 }}
+      {{- include "shoehorn.meilisearchCaVolumes" . | nindent 6 }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
