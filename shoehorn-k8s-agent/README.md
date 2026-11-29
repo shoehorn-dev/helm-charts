@@ -191,7 +191,7 @@ GitOps watching is independent of workload watching. Enable one without changing
 |---|---|
 | `image.registry` | `docker.io` |
 | `image.repository` | `shoehorned/shoehorn-k8s-agent` |
-| `image.tag` | `.Chart.AppVersion` |
+| `image.tag` | `v<.Chart.AppVersion>` |
 | `resources.limits` | `100m` CPU / `150Mi` memory |
 | `resources.requests` | `30m` CPU / `80Mi` memory |
 

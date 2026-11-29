@@ -1,0 +1,28 @@
+suite: default image
+templates:
+  - templates/deployment.yaml
+set:
+  shoehorn.apiURL: https://example.com
+  shoehorn.apiToken: test-token
+  shoehorn.cluster.id: test
+  shoehorn.cluster.name: test
+tests:
+  - it: installs the agent release named by appVersion, not the chart version
+    chart:
+      version: 9.9.9
+      appVersion: 1.2.3
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: docker.io/shoehorned/shoehorn-k8s-agent:v1.2.3
+
+  - it: uses image.tag verbatim when it is set
+    chart:
+      version: 9.9.9
+      appVersion: 1.2.3
+    set:
+      image.tag: 0.6.003-rc
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: docker.io/shoehorned/shoehorn-k8s-agent:0.6.003-rc
