@@ -813,17 +813,6 @@ redpanda:
   external:
     enabled: false
     brokers: ""           # e.g. "broker-1.example.com:9092,broker-2.example.com:9092"
-  # Not supported: the services connect to the bundled broker over plaintext,
-  # so the chart refuses enabled: true. Use networkPolicy above instead.
-  tls:
-    enabled: false
-    createCertificate: true
-    issuerName: shoehorn-ca-issuer
-    issuerKind: ClusterIssuer
-    certFile: "/etc/redpanda/certs/tls.crt"
-    keyFile: "/etc/redpanda/certs/tls.key"
-    caFile: "/etc/redpanda/certs/ca.crt"
-    requireClientAuth: false
 
 serviceAccount:
   create: true

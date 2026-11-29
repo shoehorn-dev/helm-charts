@@ -1,0 +1,54 @@
+suite: bundled Redpanda is plaintext only
+release:
+  name: test-release
+  namespace: test-ns
+templates:
+  - templates/networkpolicy-redpanda.yaml
+  - templates/statefulset-redpanda.yaml
+  - templates/configmap-redpanda.yaml
+tests:
+  # 9093 was the TLS listener. Nothing listens there any more, so the policy
+  # should not open it.
+  - it: opens no TLS port in the network policy
+    template: templates/networkpolicy-redpanda.yaml
+    set:
+      redpanda.networkPolicy.enabled: true
+    asserts:
+      - notContains:
+          path: spec.ingress[0].ports
+          content: { protocol: TCP, port: 9093 }
+      - contains:
+          path: spec.ingress[0].ports
+          content: { protocol: TCP, port: 9092 }
+
+  - it: serves Kafka on 9092
+    template: templates/statefulset-redpanda.yaml
+    documentIndex: 0
+    asserts:
+      - contains:
+          path: spec.ports
+          content:
+            port: 9092
+            targetPort: kafka
+            protocol: TCP
+            name: kafka
+
+  - it: mounts no certificate volume
+    template: templates/statefulset-redpanda.yaml
+    documentIndex: 1
+    asserts:
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: redpanda-certs
+          any: true
+
+  - it: configures a plaintext listener only
+    template: templates/configmap-redpanda.yaml
+    asserts:
+      - matchRegex:
+          path: data["redpanda.yaml"]
+          pattern: "port: 9092"
+      - notMatchRegex:
+          path: data["redpanda.yaml"]
+          pattern: "tls|9093"

@@ -24,8 +24,7 @@ spec:
             matchLabels:
               kubernetes.io/metadata.name: {{ include "shoehorn.namespace.data" . }}
       ports:
-        - { protocol: TCP, port: 9092 }  # Kafka API (plaintext)
-        - { protocol: TCP, port: 9093 }  # Kafka API (TLS)
+        - { protocol: TCP, port: 9092 }  # Kafka API
         - { protocol: TCP, port: 8081 }  # Schema Registry
         - { protocol: TCP, port: 8082 }  # HTTP Proxy
         - { protocol: TCP, port: 9644 }  # Admin API

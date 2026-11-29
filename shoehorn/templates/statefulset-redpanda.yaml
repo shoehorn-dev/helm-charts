@@ -11,17 +11,10 @@ spec:
   type: ClusterIP
   clusterIP: None
   ports:
-    {{- if .Values.redpanda.tls.enabled }}
-    - port: 9093
-      targetPort: kafka-tls
-      protocol: TCP
-      name: kafka
-    {{- else }}
     - port: 9092
       targetPort: kafka
       protocol: TCP
       name: kafka
-    {{- end }}
     - port: 8082
       targetPort: proxy
       protocol: TCP
@@ -98,15 +91,9 @@ spec:
         image: "{{ .Values.redpanda.image.repository }}:{{ .Values.redpanda.image.tag }}"
         imagePullPolicy: {{ .Values.image.pullPolicy }}
         ports:
-        {{- if .Values.redpanda.tls.enabled }}
-        - name: kafka-tls
-          containerPort: 9093
-          protocol: TCP
-        {{- else }}
         - name: kafka
           containerPort: 9092
           protocol: TCP
-        {{- end }}
         - name: proxy
           containerPort: 8082
           protocol: TCP
@@ -127,11 +114,6 @@ spec:
           mountPath: /var/lib/redpanda/data
         - name: config
           mountPath: /etc/redpanda
-        {{- if .Values.redpanda.tls.enabled }}
-        - name: redpanda-certs
-          mountPath: /etc/redpanda/certs
-          readOnly: true
-        {{- end }}
       volumes:
       - name: config-source
         configMap:
@@ -141,12 +123,6 @@ spec:
       {{- if not .Values.redpanda.persistence.enabled }}
       - name: data
         emptyDir: {}
-      {{- end }}
-      {{- if .Values.redpanda.tls.enabled }}
-      - name: redpanda-certs
-        secret:
-          secretName: {{ include "shoehorn.fullname" . }}-redpanda-tls-cert
-          defaultMode: 0400
       {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
