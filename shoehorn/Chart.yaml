@@ -42,7 +42,7 @@ dependencies:
   # Set certManager.install: true to bundle cert-manager
   # Set certManager.install: false to use existing cert-manager installation
   - name: cert-manager
-    version: "v1.20.0"
+    version: "v1.20.5"
     repository: https://charts.jetstack.io
     condition: certManager.install
 

@@ -30,6 +30,18 @@
    (or .group) so the first login picks up tenant:admin. Without it, no
    one can reach /admin/directory/roles to grant access.
 {{- end }}{{- end }}
+{{- if and .Values.ingress.enabled .Values.ingress.hosts }}
+{{- $listed := false }}
+{{- range .Values.ingress.hosts }}
+{{- if or (not .host) (eq .host $.Values.global.domain) }}{{- $listed = true }}{{- end }}
+{{- end }}
+{{- if not $listed }}
+
+   WARNING: ingress.hosts doesn't list {{ .Values.global.domain }}. The URLs
+   above and the sign-in callback use global.domain, so set it to the host
+   people reach Shoehorn on.
+{{- end }}
+{{- end }}
 {{- else }}
 
  No ingress configured

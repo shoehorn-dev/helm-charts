@@ -218,6 +218,39 @@
               "hosts": { "type": "array", "items": { "type": "string" } }
             }
           }
+        },
+        "hosts": {
+          "type": "array",
+          "description": "Host rules. Empty routes global.domain to the web service. /api/v1 and the MCP paths go to the API for every host.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "host": { "type": "string", "description": "Empty matches every host." },
+              "paths": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["path"],
+                  "properties": {
+                    "path": { "type": "string", "minLength": 1 },
+                    "pathType": { "type": "string", "enum": ["Prefix", "Exact", "ImplementationSpecific"] },
+                    "backend": {
+                      "type": "object",
+                      "properties": {
+                        "service": {
+                          "type": "object",
+                          "properties": {
+                            "name": { "type": "string" },
+                            "port": { "anyOf": [{ "type": "integer" }, { "type": "string", "pattern": "^[0-9]+$" }], "description": "Port number. Named ports aren't supported." }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },
