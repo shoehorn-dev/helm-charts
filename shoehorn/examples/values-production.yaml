@@ -321,9 +321,6 @@ redpanda:
   persistence:
     enabled: true
     size: 50Gi
-  config:
-    smp: 2
-    memory: 1G
 
 cerbos:
   replicas: 2
