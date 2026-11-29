@@ -389,7 +389,11 @@ Redpanda brokers - returns external brokers or internal service name
 {{- if .Values.redpanda.external.enabled -}}
 {{- .Values.redpanda.external.brokers -}}
 {{- else -}}
+{{- if .Values.redpanda.tls.enabled -}}
+{{- include "shoehorn.fullname" . }}-redpanda.{{ .Release.Namespace }}.svc.cluster.local:9093
+{{- else -}}
 {{- include "shoehorn.fullname" . }}-redpanda.{{ .Release.Namespace }}.svc.cluster.local:9092
+{{- end -}}
 {{- end -}}
 {{- end }}
 
@@ -512,11 +516,10 @@ Each *SecretRef is validated by the shoehorn.secretRef helper itself when called
   {{- if gt $replicas 1 -}}
     {{- fail (printf "\n\n%s is %d, but the bundled Redpanda only runs as a single broker: extra replicas would each start their own separate cluster. Set it back to 1, or run a multi-broker cluster outside the chart and point the services at it with redpanda.external.enabled=true and redpanda.external.brokers." $replicasKey $replicas) -}}
   {{- end -}}
-  {{/* redpanda.tls was removed: the services have no Kafka TLS client
-       settings. An old values file may still set it, so say why it is gone
-       rather than quietly running a plaintext broker. */}}
-  {{- if (.Values.redpanda.tls | default dict).enabled -}}
-    {{- fail "\n\nredpanda.tls.enabled is not supported: the Shoehorn services connect to the bundled Redpanda over plaintext and cannot reach a TLS-only listener. The redpanda.tls settings were removed from the chart: delete redpanda.tls from your values. To keep other workloads off the broker, set redpanda.networkPolicy.enabled=true." -}}
+  {{/* The services have no Kafka TLS client settings, so they would speak
+       plaintext to a TLS-only listener and never connect. */}}
+  {{- if .Values.redpanda.tls.enabled -}}
+    {{- fail "\n\nredpanda.tls.enabled is not supported: the Shoehorn services connect to the bundled Redpanda over plaintext and cannot reach a TLS-only listener. Set redpanda.tls.enabled=false. To keep other workloads off the broker, set redpanda.networkPolicy.enabled=true." -}}
   {{- end -}}
 {{- end -}}
 {{- if eq .Values.auth.provider "zitadel" -}}

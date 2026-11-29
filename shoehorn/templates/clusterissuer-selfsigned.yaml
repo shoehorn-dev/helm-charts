@@ -1,11 +1,11 @@
 {{- /*
-  Three-step CA setup for internal TLS (gRPC, PostgreSQL, Meilisearch):
+  Three-step CA setup for internal TLS (gRPC, PostgreSQL, Redpanda, Meilisearch):
   bootstrap self-signed issuer → CA Certificate → CA issuer that signs service certs.
   Set certManager.createClusterIssuer: false to use an existing issuer instead.
 */ -}}
 {{- /* Postgres TLS needs this CA only for the bundled server; an external one brings its own certificate. */ -}}
 {{- $bundledPgTLS := and .Values.postgresql.tls.enabled (not .Values.postgresql.external.enabled) -}}
-{{- $tlsEnabled := or .Values.global.mtls.enabled $bundledPgTLS .Values.meilisearch.tls.enabled -}}
+{{- $tlsEnabled := or .Values.global.mtls.enabled $bundledPgTLS .Values.redpanda.tls.enabled .Values.meilisearch.tls.enabled -}}
 {{- if and $tlsEnabled .Values.certManager.createClusterIssuer }}
 ---
 apiVersion: cert-manager.io/v1
