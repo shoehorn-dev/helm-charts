@@ -54,6 +54,10 @@ To pass the token via an existing Secret instead, see [shoehorn-k8s-agent/README
 
 Full product docs: <https://docs.shoehorn.dev>
 
+## Releasing
+
+See [RELEASING.md](RELEASING.md).
+
 ## License
 
 Apache 2.0. See [LICENSE](LICENSE).

@@ -69,124 +69,20 @@ annotations:
      - title: Dashboard
        url: https://shoehorn.dev/dashboard.png
 
+  # What the NEXT release changes, published as written (Artifact Hub and the
+  # GitHub release notes). After a release, the first change to this chart
+  # replaces the whole block; later changes add to it. Put each description
+  # in double quotes. See RELEASING.md.
   artifacthub.io/changes: |
     - kind: fixed
-      description: "With meilisearch.tls.enabled, Meilisearch restarted forever and the API never started: the probes stayed on plain HTTP against an HTTPS-only server, and the services did not trust the chart-issued certificate. The probes now use HTTPS, and the API, worker, crawler and Forge trust the certificate's CA."
+      description: "The standard Ingress (ingress.enabled) sent /api/v1 to the web service, which has no API proxy, so API calls got the app's HTML back. It now routes /api/v1 to the API, as the IngressRoute and HTTPRoute already did. A /api/v1 Prefix path you list yourself replaces the chart's rule."
+    - kind: fixed
+      description: "With ingress.enabled and no ingress.hosts, the chart rendered an Ingress with no rules, which Kubernetes refuses. It now routes global.domain."
+    - kind: fixed
+      description: "An ingress.hosts path without a backend failed the render with a nil pointer. It now goes to the web service, and a host without paths gets /."
+    - kind: added
+      description: "values.schema.json now checks ingress.hosts. A named service port is refused, because the template cannot render one."
+    - kind: added
+      description: "The install notes warn when ingress.hosts does not list global.domain, since the printed URLs and the sign-in callback use it."
     - kind: changed
-      description: "Breaking: the chart now refuses redpanda.replicas (or replicaCount.redpanda) above 1. The bundled Redpanda never formed a cluster: each extra replica started its own separate broker. Set it back to 1, or use redpanda.external for a multi-broker cluster."
-    - kind: changed
-      description: "Breaking: the chart now refuses redpanda.tls.enabled. The services connect to the bundled Redpanda over plaintext, so with TLS on they could not connect at all. Use redpanda.networkPolicy.enabled to keep other workloads off the broker."
-    - kind: fixed
-      description: "The README told you to generate secrets_encryption_key as hex, which makes the API exit at startup; it must be the base64 of 32 bytes, like auth_encryption_key. The Windows secret commands produced 16-character keys and are replaced."
-    - kind: fixed
-      description: "With an external PostgreSQL (postgresql.external.enabled), the API, crawler and Forge now connect on postgresql.external.port to postgresql.external.database, and migrations run as postgresql.external.user. They used to use port 5432 and the shoehorn database whatever was set, so a managed database on another port couldn't be reached."
-    - kind: fixed
-      description: "On Envoy Gateway (httpRoute.enabled), a slow API request ended at the gateway's 15s default with a plain-text 504, before the API's own answer. The API and MCP routes now allow 40s (httpRoute.apiRequestTimeout; set it to an empty string to keep the gateway's default)."
-    - kind: fixed
-      description: "The API pod's grace period is now 45s (api.terminationGracePeriodSeconds), longer than the 35s the API waits for in-flight requests when it shuts down, so a rollout no longer cuts them off."
-    - kind: changed
-      description: "The web pod no longer runs nginx; it's served by a small Go static file server on the same distroless base the other platform services already use, closing nginx's own CVE history rather than just reducing its base-OS surface. No values change needed. The nginx-cache/nginx-run/nginx-tmp/nginx-lib-tmp emptyDir volumes - including the one added for the crash-loop fix mentioned further down this list - are removed, since the new server needs no writable paths at all."
-    - kind: removed
-      description: "Breaking: removed the eventbus Deployment, Service, HPA, PDB, and its gRPC mTLS certificate entry. It only ever exposed health and reflection on gRPC; the worker already imported the same event-bus client in-process and is now the one that creates Redpanda topics and enforces their retention config on boot. If you set eventbus.* (image, resources, autoscaling, env) or replicaCount.eventbus, remove those values before upgrading - they're no longer read. redpanda.topicPartitions, replicationFactor, topicRetentionMs/Bytes, and topicSegmentBytes/Ms keep working unchanged; they now apply to the worker deployment instead."
-    - kind: removed
-      description: "Breaking: removed the optional self-hosted Kroki diagram-rendering sidecar (kroki.enabled, kroki.image, kroki.resources, kroki.external.*) and its Ingress route at /kroki. It rendered extra diagram types (PlantUML, C4, BlockDiag, BPMN, and others) for the docs viewer; Mermaid, GraphViz, and Nomnoml diagrams are unaffected, since those already render client-side. Remove any kroki.* values from your values file before upgrading if you had it enabled."
-    - kind: fixed
-      description: "Changing postgresql.persistence.size, meilisearch.persistence.size, valkey.persistence.size, or redpanda.persistence.size on an existing release failed the whole helm upgrade with a raw StatefulSet 'Forbidden' error from the apiserver, because volumeClaimTemplates is immutable. The chart now catches this at render time and fails with a message naming the old and new size and pointing at 'Changing a data volume size' in the README, instead of three concatenated apiserver errors."
-    - kind: fixed
-      description: "Changing postgresql.persistence.size, meilisearch.persistence.size, valkey.persistence.size, or redpanda.persistence.size on an existing release failed the whole helm upgrade with a raw StatefulSet 'Forbidden' error from the apiserver, because volumeClaimTemplates is immutable. The chart now catches this at render time and fails with a message naming the old and new size and pointing at 'Changing a data volume size' in the README, instead of three concatenated apiserver errors."
-    - kind: fixed
-      description: "A default install pulled the v0.5.3 images whatever the chart version, because image.tag was hardcoded in values.yaml while the release workflow rewrites Chart.yaml only. The tag now follows the chart's appVersion, so the 0.7.0 chart installs the 0.7.0 platform. Set image.tag yourself only to pin a specific build; per-service tags and image.tag both still take precedence."
-    - kind: fixed
-      description: "The worker never reached the release's Valkey. It reads VALKEY_ADDR, which the chart did not set, so it fell back to valkey:6379 and its distributed scheduler and identity provider caching ran without Valkey. The worker now gets VALKEY_ADDR built the same way as the api."
-    - kind: changed
-      description: "Updated the default Valkey version to 9.1.2 and Redpanda to v26.1.17. Both are patch releases on the lines the chart already ships; Valkey 9.1.2 carries upstream security fixes. No values change is needed."
-    - kind: fixed
-      description: "POD_EVENT_RETENTION_HOURS could be written twice into the backend ConfigMap on installs that set api.env.POD_EVENT_RETENTION_HOURS, because the new k8s.podEventRetentionHours value added a second copy. It is now emitted once, with api.env taking precedence when both are set."
-    - kind: changed
-      description: "Updated the default Meilisearch version to v1.48.3, which includes the CVE-2026-57823 and CVE-2026-57824 security fixes. Upgrading an existing install migrates search data in place; see Upgrading Meilisearch in the chart README."
-    - kind: fixed
-      description: "Forge crash-looped on installs using auth.provider entra-id. The forge deployment got ENTRA_TENANT_ID and ENTRA_CLIENT_ID but never ENTRA_CLIENT_SECRET, which the service requires at startup, so browser sign-in worked while Forge never came up."
-    - kind: added
-      description: "examples/values-entraid.yaml, a reference values file for running Shoehorn against Microsoft Entra ID for both sign-in and org data sync."
-    - kind: changed
-      description: "auth.mcp.enabled now defaults to true: MCP clients can sign in with an OIDC bearer token from your IdP out of the box. Personal access tokens keep working, and an install that cannot resolve its audience or public MCP URL logs a warning and stays on tokens only instead of failing to start. Set auth.mcp.enabled=false to opt out."
-    - kind: fixed
-      description: "MCP_OAUTH_ENABLED is now always rendered, true or false. Previously the false case emitted nothing, so auth.mcp.enabled=false would have been overridden by the platform default."
-    - kind: added
-      description: "auth.mcp.enabled and auth.mcp.audience to turn on the MCP OAuth resource-server leg (personal access tokens keep working either way)."
-    - kind: added
-      description: "mcp.resourceUrl to override the canonical MCP endpoint URL advertised in RFC 9728 Protected Resource Metadata (empty derives https://<domain>/mcp)."
-    - kind: added
-      description: "api.env pass-through for MCP_DOCS_RANKING_SCORE_THRESHOLD and POD_EVENT_RETENTION_HOURS; absent keys fall back to compiled platform defaults."
-    - kind: fixed
-      description: "Web pod could crash-loop under readOnlyRootFilesystem because nginx writes to /var/lib/nginx/tmp; added a writable nginx-lib-tmp emptyDir mount."
-    - kind: added
-      description: "MCP endpoints (/mcp and /.well-known/mcp) routed to the API service via Ingress and IngressRoute."
-    - kind: added
-      description: "ORGDATA_DATABASE_URL is now set when \"database\" is included in auth.orgdata.providers, enabling org data sync from the in-cluster database."
-    - kind: added
-      description: "meilisearch.extraArgs to pass CLI flags to Meilisearch (e.g. --experimental-dumpless-upgrade for an in-place version migration). See Upgrading Meilisearch in the chart README."
-    - kind: changed
-      description: Updated redpanda, kroki, meilisearch and valkey default versions.
-    - kind: changed
-      description: "Breaking: switching redpanda.persistence.enabled from false to true on an existing release requires deleting the Redpanda StatefulSet first, because volumeClaimTemplates is immutable. See Upgrading in the chart README."
-    - kind: changed
-      description: "Redpanda now runs in production mode by default (developer_mode off). Set redpanda.developerMode=true for throwaway local or CI installs. Takes effect on the next Redpanda restart."
-    - kind: added
-      description: "redpanda.developerMode value (default false) to select Redpanda production or developer mode."
-    - kind: added
-      description: "redpanda.topicPartitions value (default 1) to set the partition count for created topics; injected as REDPANDA_TOPIC_PARTITIONS on the eventbus service."
-    - kind: added
-      description: "redpanda.replicationFactor and topicRetentionMs/topicRetentionBytes/topicSegmentBytes/topicSegmentMs values to tune event-bus replication and disk retention; injected to the eventbus service."
-    - kind: changed
-      description: "redpanda.replicas now defaults to 1 (single broker). Set it and replicationFactor to 3 for a real cluster."
-    - kind: removed
-      description: "Dead redpanda.config.smp/memory values that were never rendered."
-    - kind: added
-      description: "Opt-in redpanda.networkPolicy.enabled to restrict the Kafka API to Shoehorn namespaces."
-    - kind: added
-      description: Initial release of Shoehorn Helm chart
-    - kind: added
-      description: Event-driven microservice architecture (API, Web, EventBus, Worker, Crawler, Forge)
-    - kind: added
-      description: PostgreSQL two-user mode (separate migration and runtime users)
-    - kind: added
-      description: Authentication via Zitadel OIDC, Okta, and Microsoft Entra ID
-    - kind: added
-      description: Multi-provider OrgData sync (users and teams from Okta, Zitadel)
-    - kind: added
-      description: Cerbos policy-based RBAC authorization
-    - kind: added
-      description: GitHub integration for repository discovery and Forge workflow engine
-    - kind: added
-      description: Cloud provider resource discovery (UpCloud)
-    - kind: added
-      description: Ingress support for Traefik IngressRoute, Envoy Gateway HTTPRoute, and standard Kubernetes Ingress
-    - kind: added
-      description: OpenTelemetry distributed tracing
-    - kind: added
-      description: gRPC mTLS for inter-service communication via cert-manager
-    - kind: added
-      description: PostgreSQL 18 with pgaudit for compliance auditing (SOC 2, HIPAA)
-    - kind: added
-      description: Meilisearch full-text search engine with optional TLS
-    - kind: added
-      description: Valkey (Redis-compatible) caching
-    - kind: added
-      description: Redpanda (Kafka-compatible) event streaming with optional TLS
-    - kind: added
-      description: Kroki diagram rendering server for TechDocs (PlantUML, C4, BPMN, and more)
-    - kind: added
-      description: SMTP integration for email delivery
-    - kind: added
-      description: Template-time validation for required configuration
-    - kind: added
-      description: HPA autoscaling, PodDisruptionBudgets, and pod security contexts
-    - kind: added
-      description: External service support (RDS, ElastiCache, Meilisearch Cloud, Confluent/MSK)
-    - kind: added
-      description: Shoehorn service catalog annotations for self-cataloging
-    - kind: added
-      description: values.schema.json for IDE autocompletion
-    - kind: added
-      description: Example values files (minimal, production, external-db)
+      description: "Updated the cert-manager dependency from v1.20.0 to v1.20.5."

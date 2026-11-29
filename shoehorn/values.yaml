@@ -84,10 +84,10 @@ image:
   registry: docker.io
   repository: shoehorned/shoehorn
   pullPolicy: IfNotPresent
-  # Empty means "the version of this chart", resolved from Chart.AppVersion and
+  # Empty means "the app version of this chart": Chart.yaml's appVersion,
   # prefixed with "v". Leave it empty unless you are pinning a specific build:
-  # the release workflow rewrites Chart.yaml only, so a hardcoded tag here goes
-  # stale on the next release and installs an older platform than the chart says.
+  # a release sets appVersion only, so a hardcoded tag here goes stale on the
+  # next release and installs an older platform than the chart says.
   tag: ""
 
 # Service catalog annotations (prefixed with shoehorn.dev/) are set per service

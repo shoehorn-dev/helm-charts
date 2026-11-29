@@ -5,6 +5,8 @@ on:
     branches: [main]
   push:
     branches: [main]
+  # The Release workflow runs these checks on the commit it is about to publish.
+  workflow_call:
 
 permissions:
   contents: read
@@ -119,6 +121,35 @@ jobs:
             exit 1
           fi
           echo "${IMAGE} is published"
+
+  # A release publishes each chart's artifacthub.io/changes block as written,
+  # so a block Artifact Hub would reject has to fail here, not after the chart
+  # is out. Whether the block was renewed for the release is checked at release
+  # time, when the previous release is known.
+  changelog:
+    name: Validate chart changelogs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Install PyYAML
+        run: pip install pyyaml
+
+      - name: Test the release tool
+        run: python -m unittest discover -s .github/scripts -p 'test_*.py' -v
+
+      - name: Check each chart's version and changelog
+        run: |
+          for chart in shoehorn shoehorn-k8s-agent; do
+            python .github/scripts/release_tool.py metadata "$chart"
+            python .github/scripts/release_tool.py check "$chart"
+          done
 
   validate-examples:
     name: Validate Example Values
