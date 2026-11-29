@@ -1,41 +1,44 @@
 name: Release
 
-# Releases a single Helm chart. Charts are released event-driven: each product
-# repo (shoehorn-platform, shoehorn-k8s-agents) fires a repository_dispatch when
-# it publishes a new version. workflow_dispatch is the manual fallback.
+# Releases one chart exactly as it is on main. Chart.yaml is the source of
+# truth: the version, the appVersion and the artifacthub.io/changes block are
+# read from it and published as written. Nothing is rewritten on the runner, so
+# the tag, the package and the repository always agree.
 #
-# There is deliberately no `push: tags` trigger and no in-workflow tag push, so a
-# release run can never re-trigger itself. The release tag is created by
+# To release: set version (and appVersion, and the changes block) in the
+# chart's Chart.yaml, merge that to main, then run this workflow for the chart.
+# See RELEASING.md.
+#
+# There is deliberately no `push: tags` trigger and no in-workflow tag push, so
+# a release run can never re-trigger itself. The release tag is created by
 # `gh release create --target <sha>` as the final step.
 on:
-  repository_dispatch:
-    types:
-      - release-shoehorn
-      - release-shoehorn-k8s-agent
   workflow_dispatch:
     inputs:
       chart:
-        description: 'Chart to release'
+        description: 'Chart to release (its version comes from Chart.yaml on main)'
         required: true
         type: choice
         options:
           - shoehorn
           - shoehorn-k8s-agent
-      version:
-        description: 'Version override (default: dispatch payload, else resolved from the app source)'
-        required: false
-        type: string
-      app_version:
-        description: 'App (image) version, when it differs from the chart version (default: same as version)'
-        required: false
-        type: string
+
+permissions:
+  contents: read
 
 env:
   REGISTRY: ghcr.io
 
 jobs:
+  # The same lint, template, unit and schema checks a pull request gets, run
+  # on the commit being released. A release does not publish what they refuse.
+  checks:
+    name: Checks
+    uses: ./.github/workflows/ci.yaml
+
   release-helm:
     name: Release Helm Chart
+    needs: checks
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -43,6 +46,13 @@ jobs:
       id-token: write
 
     steps:
+      - name: Refuse a release from a branch other than main
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error title=Wrong branch::Releases run from main, not ${GITHUB_REF}. Merge first."
+            exit 1
+          fi
+
       - name: Generate release bot token
         id: app-token
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v2
@@ -50,7 +60,7 @@ jobs:
           client-id: ${{ secrets.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           owner: shoehorn-dev
-          repositories: helm-charts,shoehorn-platform
+          repositories: helm-charts
 
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -69,247 +79,123 @@ jobs:
       - name: Install oras
         uses: oras-project/setup-oras@5e2f2482b30b0cb3e14e67f89a80c88c659a7c63 # v2.0.3
 
-      - name: Add Helm repositories
-        run: |
-          helm repo add jetstack https://charts.jetstack.io
-          helm repo update
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
 
-      - name: Determine chart
+      - name: Install PyYAML
+        run: pip install pyyaml
+
+      - name: Read the chart's version from Chart.yaml
         id: chart
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          EVENT_ACTION: ${{ github.event.action }}
-          INPUT_CHART: ${{ inputs.chart }}
+          CHART: ${{ inputs.chart }}
         run: |
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            CHART="$INPUT_CHART"
-          else
-            # repository_dispatch: the event type is release-<chart>
-            CHART="${EVENT_ACTION#release-}"
-          fi
-          case "$CHART" in
-            shoehorn|shoehorn-k8s-agent) ;;
-            *) echo "Unknown chart: '$CHART'" >&2; exit 1 ;;
-          esac
-          echo "name=$CHART" >> "$GITHUB_OUTPUT"
-          echo "tag_prefix=${CHART}-v" >> "$GITHUB_OUTPUT"
-          echo "Chart: $CHART"
+          python .github/scripts/release_tool.py metadata "$CHART" | tee -a "$GITHUB_OUTPUT"
 
-      - name: Resolve version
-        id: version
+      - name: Log in to Container Registry
+        run: |
+          echo "${{ secrets.PACKAGES }}" | helm registry login ${{ env.REGISTRY }} --username "${{ github.actor }}" --password-stdin
+          echo "${{ secrets.PACKAGES }}" | docker login ${{ env.REGISTRY }} --username "${{ github.actor }}" --password-stdin
+          echo "${{ secrets.PACKAGES }}" | oras login ${{ env.REGISTRY }} --username "${{ github.actor }}" --password-stdin
+
+      # A registry tag can be pushed over without any warning, and a release
+      # that already exists must never change under the people who installed
+      # it. Releasing again means a new version in Chart.yaml.
+      - name: Refuse a version that is already released
         env:
-          INPUT_VERSION: ${{ inputs.version }}
-          PAYLOAD_VERSION: ${{ github.event.client_payload.version }}
-          INPUT_APP_VERSION: ${{ inputs.app_version }}
-          PAYLOAD_APP_VERSION: ${{ github.event.client_payload.app_version }}
           CHART: ${{ steps.chart.outputs.name }}
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          VERSION: ${{ steps.chart.outputs.version }}
+          TAG: ${{ steps.chart.outputs.tag }}
         run: |
-          if [ -n "$INPUT_VERSION" ]; then
-            VERSION="$INPUT_VERSION"
-            echo "Using version override: $VERSION"
-          elif [ -n "$PAYLOAD_VERSION" ]; then
-            VERSION="$PAYLOAD_VERSION"
-            echo "Using version from repository_dispatch payload: $VERSION"
-          elif [ "$CHART" = "shoehorn" ]; then
-            VERSION=$(gh api repos/shoehorn-dev/shoehorn-platform/contents/version.json \
-              --jq '.content' | base64 -d | jq -r '.version')
-            echo "Resolved shoehorn version from shoehorn-platform: $VERSION"
-          elif [ "$CHART" = "shoehorn-k8s-agent" ]; then
-            VERSION=$(git ls-remote --tags --sort=-v:refname \
-              https://github.com/shoehorn-dev/shoehorn-k8s-agents \
-              | grep -oE 'refs/tags/v?[0-9]+\.[0-9]+\.[0-9]+$' \
-              | head -1 | sed -E 's#refs/tags/v?##')
-            echo "Resolved shoehorn-k8s-agent version from shoehorn-k8s-agents tags: $VERSION"
-          else
-            echo "Cannot resolve version for chart: $CHART" >&2
+          set -uo pipefail
+          if git rev-parse -q --verify "refs/tags/${TAG}" > /dev/null; then
+            echo "::error title=Already released::Tag ${TAG} exists. Set a new version in ${CHART}/Chart.yaml and merge it before releasing."
             exit 1
           fi
 
-          VERSION="${VERSION#v}"
-          if [ -z "$VERSION" ] || [ "$VERSION" = "null" ]; then
-            echo "Could not resolve a version for $CHART" >&2
+          REF="${{ env.REGISTRY }}/${{ github.repository }}/${CHART}:${VERSION}"
+          if OUT=$(docker manifest inspect "$REF" 2>&1); then
+            echo "::error title=Already published::${REF} is already in the registry. Set a new version in ${CHART}/Chart.yaml and merge it before releasing."
             exit 1
           fi
-
-          # The app version is the image tag the chart installs by default
-          # (v<appVersion>). It follows the chart version unless given: a chart
-          # can be released on its own, ahead of the images it installs.
-          APP_VERSION="${INPUT_APP_VERSION:-${PAYLOAD_APP_VERSION:-$VERSION}}"
-          APP_VERSION="${APP_VERSION#v}"
-
-          for v in "$VERSION" "$APP_VERSION"; do
-            if ! printf '%s' "$v" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
-              echo "Not a version: '$v'" >&2
-              exit 1
-            fi
-          done
-
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
-          echo "tag=${CHART}-v${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "Version:     $VERSION"
-          echo "App version: $APP_VERSION"
+          # Only "not there" lets the release go on: the registry answers
+          # "manifest unknown" for a version that was never pushed. Any other
+          # failure (login, network, rate limit) could hide a published version.
+          if ! printf '%s' "$OUT" | grep -qiE 'manifest unknown|name unknown'; then
+            echo "::error title=Registry check failed::Could not tell whether ${REF} exists: ${OUT}"
+            exit 1
+          fi
+          echo "${REF} is not published yet"
 
       # A chart whose default image tag was never published installs into
       # ImagePullBackOff (shoehorn-k8s-agent 0.7.0 shipped pointing at v0.7.0,
       # which does not exist). Check before anything is pushed.
-      - name: Check the default image exists
+      - name: Check the default images exist
         env:
           CHART: ${{ steps.chart.outputs.name }}
-          APP_VERSION: ${{ steps.version.outputs.app_version }}
+          APP_VERSION: ${{ steps.chart.outputs.app_version }}
         run: |
           case "$CHART" in
             shoehorn) IMAGES="api web worker crawler forge cerbos" ;;
             shoehorn-k8s-agent) IMAGES="k8s-agent" ;;
+            *) echo "Unknown chart: '$CHART'" >&2; exit 1 ;;
           esac
           for name in $IMAGES; do
             IMAGE="docker.io/shoehorned/shoehorn-${name}:v${APP_VERSION}"
             if ! docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
-              echo "Image not found: $IMAGE" >&2
-              echo "Publish it first, or pass app_version with the image version this chart should install." >&2
+              echo "::error title=Image not found::${IMAGE} is not published. Publish it first, or set appVersion in ${CHART}/Chart.yaml to the image version this chart should install."
               exit 1
             fi
             echo "Found $IMAGE"
           done
 
-      - name: Generate changelog from commits
-        id: changelog
+      # The changes block is published to Artifact Hub and the release notes
+      # as written. It must parse, and it must describe this release: no entry
+      # may be left over from the previous one.
+      - name: Check the changelog and write the release notes
+        id: notes
         env:
-          CURRENT_TAG: ${{ steps.version.outputs.tag }}
-          TAG_PREFIX: ${{ steps.chart.outputs.tag_prefix }}
           CHART: ${{ steps.chart.outputs.name }}
+          TAG: ${{ steps.chart.outputs.tag }}
         run: |
-          PREV_TAG=$(git tag --list "${TAG_PREFIX}*" --sort=-v:refname | grep -v "^${CURRENT_TAG}$" | head -1)
-
-          if [ -z "$PREV_TAG" ]; then
-            echo "No previous tag found -- using all commits for ${CHART}/"
-            RANGE="HEAD"
+          set -euo pipefail
+          PREV_TAG=$(git tag --list "${CHART}-v*" --sort=-v:refname | grep -vx "$TAG" | head -1 || true)
+          if [ -n "$PREV_TAG" ]; then
+            git show "${PREV_TAG}:${CHART}/Chart.yaml" > "${RUNNER_TEMP}/previous-Chart.yaml"
+            python .github/scripts/release_tool.py check "$CHART" --previous "${RUNNER_TEMP}/previous-Chart.yaml"
           else
-            echo "Generating changelog: ${PREV_TAG}..${CURRENT_TAG}"
-            RANGE="${PREV_TAG}..HEAD"
+            python .github/scripts/release_tool.py check "$CHART"
           fi
+          python .github/scripts/release_tool.py notes "$CHART" --previous-tag "$PREV_TAG" > "${RUNNER_TEMP}/release-notes.md"
+          cat "${RUNNER_TEMP}/release-notes.md"
 
-          # Generate changelog from conventional commits scoped to this chart's directory
-          # Categories: added, changed, fixed, security, deprecated, removed
-          CHANGELOG=""
-          ARTIFACTHUB_CHANGES=""
-
-          while IFS= read -r line; do
-            [ -z "$line" ] && continue
-            SUBJECT=$(echo "$line" | sed 's/^[a-f0-9]* //')
-
-            # Classify by conventional commit prefix
-            if echo "$SUBJECT" | grep -qiE '^feat(\(|:|\!)'; then
-              KIND="added"
-              DESC=$(echo "$SUBJECT" | sed -E 's/^feat(\([^)]*\))?[!]?:\s*//')
-            elif echo "$SUBJECT" | grep -qiE '^fix(\(|:|\!)'; then
-              KIND="fixed"
-              DESC=$(echo "$SUBJECT" | sed -E 's/^fix(\([^)]*\))?[!]?:\s*//')
-            elif echo "$SUBJECT" | grep -qiE '^security(\(|:|\!)'; then
-              KIND="security"
-              DESC=$(echo "$SUBJECT" | sed -E 's/^security(\([^)]*\))?[!]?:\s*//')
-            elif echo "$SUBJECT" | grep -qiE '^deprecat'; then
-              KIND="deprecated"
-              DESC=$(echo "$SUBJECT" | sed -E 's/^deprecated?(\([^)]*\))?[!]?:\s*//')
-            elif echo "$SUBJECT" | grep -qiE '^(refactor|perf|chore|docs|style|ci|build|test)(\(|:|\!)'; then
-              KIND="changed"
-              DESC=$(echo "$SUBJECT" | sed -E 's/^[a-z]+(\([^)]*\))?[!]?:\s*//')
-            else
-              KIND="changed"
-              DESC="$SUBJECT"
-            fi
-
-            CHANGELOG="${CHANGELOG}- **${KIND}**: ${DESC}"$'\n'
-
-            # Quote description: commit subjects contain YAML-significant chars that break ArtifactHub.
-            ESCAPED_DESC=$(printf '%s' "$DESC" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')
-            ARTIFACTHUB_CHANGES="${ARTIFACTHUB_CHANGES}    - kind: ${KIND}"$'\n'"      description: \"${ESCAPED_DESC}\""$'\n'
-
-          done < <(git log --oneline --no-merges ${RANGE} -- "${CHART}/")
-
-          # Fallback if no chart-scoped commits found
-          if [ -z "$CHANGELOG" ]; then
-            CHANGELOG="- **changed**: Release ${CURRENT_TAG}"$'\n'
-            ARTIFACTHUB_CHANGES="    - kind: changed"$'\n'"      description: \"Release ${CURRENT_TAG}\""$'\n'
-          fi
-
-          # Write outputs
-          {
-            echo "changelog<<CHANGELOG_EOF"
-            echo "$CHANGELOG"
-            echo "CHANGELOG_EOF"
-          } >> $GITHUB_OUTPUT
-
-          AH_CHANGES_FILE="${RUNNER_TEMP}/artifacthub_changes.yaml"
-          printf '%s' "$ARTIFACTHUB_CHANGES" > "$AH_CHANGES_FILE"
-          echo "ah_changes_file=$AH_CHANGES_FILE" >> $GITHUB_OUTPUT
-
-          echo "prev_tag=${PREV_TAG:-initial}" >> $GITHUB_OUTPUT
-
-      - name: Update Chart.yaml version and changelog
-        env:
-          CHART_NAME: ${{ steps.chart.outputs.name }}
-          VERSION: ${{ steps.version.outputs.version }}
-          APP_VERSION: ${{ steps.version.outputs.app_version }}
-          AH_CHANGES_FILE: ${{ steps.changelog.outputs.ah_changes_file }}
+      - name: Add Helm repositories
         run: |
-          CHART_FILE="${CHART_NAME}/Chart.yaml"
-
-          sed -i "s/^version:.*/version: ${VERSION}/" "$CHART_FILE"
-          sed -i "s/^appVersion:.*/appVersion: \"${APP_VERSION}\"/" "$CHART_FILE"
-
-          echo "Chart version: ${VERSION}"
-          echo "App version:   ${APP_VERSION}"
-
-          python3 - "$CHART_FILE" "$AH_CHANGES_FILE" <<'PYEOF'
-          import sys, re
-
-          chart_file = sys.argv[1]
-          with open(sys.argv[2]) as f:
-              new_changes = f.read()
-
-          with open(chart_file, 'r') as f:
-              content = f.read()
-
-          # The pattern below only consumes complete lines. Without a final
-          # newline the block's last line survives the replacement and ends
-          # up glued onto the new entries.
-          if not content.endswith('\n'):
-              content += '\n'
-
-          # Consume the whole YAML literal block (any line indented >=4 spaces).
-          pattern = r'(  artifacthub\.io/changes: \|)\n(?:    .*\n)+'
-          replacement = f'  artifacthub.io/changes: |\n{new_changes}'
-
-          new_content = re.sub(pattern, replacement, content)
-
-          with open(chart_file, 'w') as f:
-              f.write(new_content)
-          PYEOF
+          helm repo add jetstack https://charts.jetstack.io
+          helm repo update
 
       - name: Build chart dependencies
-        run: |
-          helm dependency build ${{ steps.chart.outputs.name }}
+        env:
+          CHART: ${{ steps.chart.outputs.name }}
+        run: helm dependency build "$CHART"
 
       - name: Package Helm chart
+        env:
+          CHART: ${{ steps.chart.outputs.name }}
+          VERSION: ${{ steps.chart.outputs.version }}
         run: |
-          helm package ${{ steps.chart.outputs.name }}
-
-      - name: Log in to Container Registry for Helm
-        run: |
-          echo "${{ secrets.PACKAGES }}" | helm registry login ${{ env.REGISTRY }} --username "${{ github.actor }}" --password-stdin
-
-      - name: Log in to Container Registry for cosign + oras
-        run: |
-          echo "${{ secrets.PACKAGES }}" | docker login ${{ env.REGISTRY }} --username "${{ github.actor }}" --password-stdin
+          helm package "$CHART"
+          test -f "${CHART}-${VERSION}.tgz"
 
       - name: Push Helm chart to OCI registry
         id: helm-push
         env:
           CHART: ${{ steps.chart.outputs.name }}
+          VERSION: ${{ steps.chart.outputs.version }}
         run: |
-          PUSH_OUT=$(helm push ${CHART}-*.tgz oci://${{ env.REGISTRY }}/${{ github.repository }} 2>&1 | tee /dev/stderr)
+          PUSH_OUT=$(helm push "${CHART}-${VERSION}.tgz" oci://${{ env.REGISTRY }}/${{ github.repository }} 2>&1 | tee /dev/stderr)
           DIGEST=$(echo "$PUSH_OUT" | awk '/^Digest: /{print $2}')
           if [ -z "$DIGEST" ]; then
             echo "Failed to parse digest from helm push output" >&2
@@ -335,37 +221,17 @@ jobs:
             --config /dev/null:application/vnd.cncf.artifacthub.config.v1+yaml \
             artifacthub-repo.yml:application/vnd.cncf.artifacthub.repository-metadata.layer.v1.yaml
 
-      - name: Create GitHub Release with changelog
+      # Creates the tag at the checked-out commit. No standalone tag push
+      # exists, so this cannot re-trigger the workflow.
+      - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          CURRENT_TAG: ${{ steps.version.outputs.tag }}
-          PREV_TAG: ${{ steps.changelog.outputs.prev_tag }}
-          CHANGELOG: ${{ steps.changelog.outputs.changelog }}
-          CHART_NAME: ${{ steps.chart.outputs.name }}
-          CHART_VERSION: ${{ steps.version.outputs.version }}
+          CHART: ${{ steps.chart.outputs.name }}
+          VERSION: ${{ steps.chart.outputs.version }}
+          TAG: ${{ steps.chart.outputs.tag }}
         run: |
-          BODY="## Changelog"$'\n\n'
-
-          if [ "$PREV_TAG" != "initial" ]; then
-            BODY+="Changes since \`${PREV_TAG}\`:"$'\n\n'
-          else
-            BODY+="Initial release:"$'\n\n'
-          fi
-
-          BODY+="${CHANGELOG}"
-          BODY+=$'\n'"## Installation"$'\n\n'
-          BODY+='```bash'$'\n'
-          BODY+="helm install ${CHART_NAME} oci://ghcr.io/shoehorn-dev/helm-charts/${CHART_NAME} --version ${CHART_VERSION}"$'\n'
-          BODY+='```'$'\n\n'
-          BODY+="## Upgrade"$'\n\n'
-          BODY+='```bash'$'\n'
-          BODY+="helm upgrade ${CHART_NAME} oci://ghcr.io/shoehorn-dev/helm-charts/${CHART_NAME} --version ${CHART_VERSION}"$'\n'
-          BODY+='```'$'\n'
-
-          # Creates the tag at the checked-out commit. No standalone tag push
-          # exists, so this cannot re-trigger the workflow.
-          gh release create "$CURRENT_TAG" \
+          gh release create "$TAG" \
             --target "$GITHUB_SHA" \
-            ${CHART_NAME}-*.tgz \
-            --title "${CHART_NAME} ${CHART_VERSION}" \
-            --notes "$BODY"
+            "${CHART}-${VERSION}.tgz" \
+            --title "${CHART} ${VERSION}" \
+            --notes-file "${RUNNER_TEMP}/release-notes.md"
