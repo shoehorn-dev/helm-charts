@@ -223,7 +223,7 @@ agent:
 image:
   registry: docker.io
   repository: shoehorned/shoehorn-k8s-agent
-  tag: ""  # Defaults to .Chart.AppVersion
+  tag: ""  # Defaults to v<.Chart.AppVersion>
   pullPolicy: IfNotPresent
 
 # Pull secrets for private mirrors. Public Docker Hub needs none.

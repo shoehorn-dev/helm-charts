@@ -93,6 +93,33 @@ jobs:
       - name: Unit test shoehorn-k8s-agent
         run: helm unittest shoehorn-k8s-agent/
 
+      # The agent releases on its own schedule. If Chart.yaml names an agent
+      # version that was never published, a default install cannot pull its image.
+      - name: Check the agent chart's default image is published
+        run: |
+          set -euo pipefail
+          IMAGE=$(helm template ci-test shoehorn-k8s-agent/ \
+            --set shoehorn.apiURL=https://test.example.com \
+            --set shoehorn.existingSecret=ci-test \
+            --set shoehorn.cluster.id=ci-test \
+            | awk '!found && $1 == "image:" { gsub(/"/, "", $2); print $2; found = 1 }')
+          if [ -z "$IMAGE" ]; then
+            echo "::error title=Agent chart::The agent chart rendered no image."
+            exit 1
+          fi
+          REF="${IMAGE#docker.io/}"
+          STATUS=$(curl -sS --retry 3 --retry-all-errors --connect-timeout 10 --max-time 30 -o /dev/null -w '%{http_code}' \
+            "https://hub.docker.com/v2/repositories/${REF%%:*}/tags/${REF##*:}") || STATUS=000
+          if [ "$STATUS" != "200" ] && [ "$STATUS" != "404" ]; then
+            echo "::error title=Docker Hub::Docker Hub answered ${STATUS} for ${IMAGE}. Run the job again."
+            exit 1
+          fi
+          if [ "$STATUS" != "200" ]; then
+            echo "::error title=Agent image not published::${IMAGE} is not published. Set appVersion in shoehorn-k8s-agent/Chart.yaml to a released agent version."
+            exit 1
+          fi
+          echo "${IMAGE} is published"
+
   validate-examples:
     name: Validate Example Values
     runs-on: ubuntu-latest
