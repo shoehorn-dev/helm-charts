@@ -1,0 +1,272 @@
+suite: standard Ingress
+templates:
+  - templates/ingress.yaml
+release:
+  name: test-release
+  namespace: test-ns
+set:
+  image.tag: 0.0.0-test
+  global.domain: idp.example.com
+  ingressRoute.enabled: false
+  ingress.enabled: true
+tests:
+  # The web server has no API proxy. IngressRoute and HTTPRoute both send
+  # /api/v1 to the API; the standard Ingress sent it to web, which answered
+  # every API call with the app's HTML.
+  - it: sends /api/v1 to the API for every host
+    set:
+      ingress.hosts:
+        - host: idp.example.com
+          paths:
+            - path: /
+              pathType: Prefix
+    asserts:
+      - contains:
+          path: spec.rules[0].http.paths
+          content:
+            path: /api/v1
+            pathType: Prefix
+            backend:
+              service:
+                name: test-release-shoehorn-api
+                port:
+                  number: 8080
+
+  - it: sends a path without a backend to web, as the template's default says
+    set:
+      ingress.hosts:
+        - host: idp.example.com
+          paths:
+            - path: /
+              pathType: Prefix
+    asserts:
+      - contains:
+          path: spec.rules[0].http.paths
+          content:
+            path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: test-release-shoehorn-web
+                port:
+                  number: 4173
+
+  - it: keeps a backend the values name
+    set:
+      ingress.hosts:
+        - host: idp.example.com
+          paths:
+            - path: /
+              pathType: Prefix
+              backend:
+                service:
+                  name: web
+                  port: 4173
+    asserts:
+      - contains:
+          path: spec.rules[0].http.paths
+          content:
+            path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: test-release-shoehorn-web
+                port:
+                  number: 4173
+
+  - it: still routes the MCP paths to the API
+    set:
+      ingress.hosts:
+        - host: idp.example.com
+          paths:
+            - path: /
+              pathType: Prefix
+    asserts:
+      - contains:
+          path: spec.rules[0].http.paths
+          content:
+            path: /mcp
+            pathType: Exact
+            backend:
+              service:
+                name: test-release-shoehorn-api
+                port:
+                  number: 8080
+
+  - it: does not add /api/v1 twice when the values already route it
+    set:
+      ingress.hosts:
+        - host: idp.example.com
+          paths:
+            - path: /api/v1
+              pathType: Prefix
+              backend:
+                service:
+                  name: api
+                  port: 8080
+            - path: /
+              pathType: Prefix
+    asserts:
+      - lengthEqual:
+          path: spec.rules[0].http.paths
+          count: 6
+
+  - it: falls back to global.domain when no host is listed
+    asserts:
+      - equal:
+          path: spec.rules[0].host
+          value: idp.example.com
+      - contains:
+          path: spec.rules[0].http.paths
+          content:
+            path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: test-release-shoehorn-web
+                port:
+                  number: 4173
+
+  - it: renders nothing when the Ingress is off
+    set:
+      ingress.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  # A host without paths rendered only the API and MCP rules, so the app answered 404.
+  - it: routes / to web for a host that lists no paths
+    set:
+      ingress.hosts:
+        - host: idp.example.com
+    asserts:
+      - contains:
+          path: spec.rules[0].http.paths
+          content:
+            path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: test-release-shoehorn-web
+                port:
+                  number: 4173
+
+  # Both shapes rendered on chart 0.7.1, so the schema has to keep taking them.
+  - it: keeps a catch-all rule with an empty host
+    set:
+      ingress.hosts:
+        - host: ""
+          paths:
+            - path: /
+    asserts:
+      - equal:
+          path: spec.rules[0].host
+          value: ""
+
+  - it: keeps a backend port given as a string
+    set:
+      ingress.hosts:
+        - host: idp.example.com
+          paths:
+            - path: /
+              backend:
+                service:
+                  name: web
+                  port: "4173"
+    asserts:
+      - contains:
+          path: spec.rules[0].http.paths
+          content:
+            path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: test-release-shoehorn-web
+                port:
+                  number: 4173
+
+  # Listing /api/v1 without a backend used to fall back to web.
+  - it: sends a listed /api/v1 path without a backend to the API
+    set:
+      ingress.hosts:
+        - host: idp.example.com
+          paths:
+            - path: /api/v1
+            - path: /
+    asserts:
+      # /api/v1 once, /, and the four MCP paths.
+      - lengthEqual:
+          path: spec.rules[0].http.paths
+          count: 6
+      - contains:
+          path: spec.rules[0].http.paths
+          content:
+            path: /api/v1
+            pathType: Prefix
+            backend:
+              service:
+                name: test-release-shoehorn-api
+                port:
+                  number: 8080
+
+  - it: refuses a named backend port, which the template cannot render
+    set:
+      ingress.hosts:
+        - host: idp.example.com
+          paths:
+            - path: /
+              backend:
+                service:
+                  name: web
+                  port: http
+    asserts:
+      - failedTemplate: {}
+
+  # An Exact /api/v1 covers only that one path, so the chart's Prefix rule stays.
+  - it: keeps its own /api/v1 Prefix rule next to an Exact /api/v1
+    set:
+      ingress.hosts:
+        - host: idp.example.com
+          paths:
+            - path: /api/v1
+              pathType: Exact
+            - path: /
+    asserts:
+      - contains:
+          path: spec.rules[0].http.paths
+          content:
+            path: /api/v1
+            pathType: Prefix
+            backend:
+              service:
+                name: test-release-shoehorn-api
+                port:
+                  number: 8080
+
+  - it: refuses a path entry without a path
+    set:
+      ingress.hosts:
+        - host: idp.example.com
+          paths:
+            - pathType: Prefix
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses an empty path
+    set:
+      ingress.hosts:
+        - host: idp.example.com
+          paths:
+            - path: ""
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses a pathType Kubernetes does not have
+    set:
+      ingress.hosts:
+        - host: idp.example.com
+          paths:
+            - path: /
+              pathType: Foo
+    asserts:
+      - failedTemplate: {}

@@ -420,7 +420,7 @@ Install cert-manager out-of-band, then deploy this chart with `certManager.insta
 ```bash
 helm install cert-manager jetstack/cert-manager \
   --namespace cert-manager --create-namespace \
-  --version v1.20.0 --set crds.enabled=true --wait
+  --version v1.20.5 --set crds.enabled=true --wait
 ```
 
 ### Use a namespaced `Issuer` on small clusters

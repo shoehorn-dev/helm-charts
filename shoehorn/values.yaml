@@ -163,6 +163,14 @@ ingress:
   className: ""
   annotations: {}
   tls: []
+  # Host rules. Leave empty to route global.domain to the web service.
+  # /api/v1 and the MCP paths go to the API for every host, so a single "/"
+  # path is enough:
+  #   hosts:
+  #     - host: idp.example.com
+  #       paths:
+  #         - path: /
+  #           pathType: Prefix
   hosts: []
 
 service:

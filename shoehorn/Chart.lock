@@ -1,6 +1,6 @@
 dependencies:
 - name: cert-manager
   repository: https://charts.jetstack.io
-  version: v1.20.0
-digest: sha256:3fd0e567fe2de0e621364befd31bc927cff9fb858e1a117e68becf19ca13f97f
-generated: "2026-03-26T12:05:16.2637403+01:00"
+  version: v1.20.5
+digest: sha256:d0aa8958e0f96499404fd9f5b294f545e7794c4ba909e8599242fa1f6425a5f6
+generated: "2026-11-28T13:53:59.6451527+01:00"

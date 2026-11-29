@@ -1,0 +1,41 @@
+suite: NOTES with a standard Ingress
+templates:
+  - templates/NOTES.txt
+release:
+  name: test-release
+  namespace: test-ns
+set:
+  image.tag: 0.0.0-test
+  global.domain: idp.example.com
+  ingressRoute.enabled: false
+  ingress.enabled: true
+tests:
+  # The printed URLs and the sign-in callback come from global.domain.
+  - it: warns when ingress.hosts leaves global.domain out
+    set:
+      ingress.hosts:
+        - host: other.example.com
+    asserts:
+      - matchRegexRaw:
+          pattern: ingress\.hosts doesn't list idp\.example\.com
+
+  - it: says nothing when global.domain is listed
+    set:
+      ingress.hosts:
+        - host: idp.example.com
+    asserts:
+      - notMatchRegexRaw:
+          pattern: ingress\.hosts doesn't list
+
+  - it: says nothing for a catch-all host
+    set:
+      ingress.hosts:
+        - host: ""
+    asserts:
+      - notMatchRegexRaw:
+          pattern: ingress\.hosts doesn't list
+
+  - it: says nothing when no hosts are listed
+    asserts:
+      - notMatchRegexRaw:
+          pattern: ingress\.hosts doesn't list

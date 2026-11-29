@@ -27,18 +27,43 @@ spec:
     {{- end }}
   {{- end }}
   rules:
-    {{- range .Values.ingress.hosts }}
+    {{- /* No hosts listed: route global.domain to web, like IngressRoute and HTTPRoute do. */}}
+    {{- $hosts := .Values.ingress.hosts }}
+    {{- if not $hosts }}
+    {{- $hosts = list (dict "host" .Values.global.domain "paths" (list (dict "path" "/" "pathType" "Prefix"))) }}
+    {{- end }}
+    {{- range $hosts }}
+    {{- $paths := .paths | default (list (dict "path" "/" "pathType" "Prefix")) }}
+    {{- $routesAPI := false }}
+    {{- range $paths }}
+    {{- if and (eq .path "/api/v1") (eq (.pathType | default "Prefix") "Prefix") }}{{- $routesAPI = true }}{{- end }}
+    {{- end }}
     - host: {{ .host | quote }}
       http:
         paths:
-          {{- range .paths }}
-          - path: {{ .path }}
-            pathType: {{ .pathType }}
+          {{- /*
+            The web server has no API proxy. Without this rule a "/" path sends
+            every API call to web, which answers with the app's HTML.
+          */}}
+          {{- if not $routesAPI }}
+          - path: /api/v1
+            pathType: Prefix
             backend:
               service:
-                name: {{ include "shoehorn.fullname" $ }}-{{ .backend.service.name | default "web" }}
+                name: {{ include "shoehorn.fullname" $ }}-api
                 port:
-                  number: {{ .backend.service.port | default 4173 }}
+                  number: 8080
+          {{- end }}
+          {{- range $paths }}
+          {{- /* A listed /api/v1 with no backend means the API, not web. */}}
+          {{- $isAPI := eq .path "/api/v1" }}
+          - path: {{ .path }}
+            pathType: {{ .pathType | default "Prefix" }}
+            backend:
+              service:
+                name: {{ include "shoehorn.fullname" $ }}-{{ dig "backend" "service" "name" (ternary "api" "web" $isAPI) . }}
+                port:
+                  number: {{ dig "backend" "service" "port" (ternary 8080 4173 $isAPI) . }}
           {{- end }}
           - path: /mcp
             pathType: Exact
