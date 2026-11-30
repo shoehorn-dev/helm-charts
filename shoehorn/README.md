@@ -203,7 +203,7 @@ Key parameters:
 | `httpRoute.apiRequestTimeout` | Request timeout on the API and MCP routes (Gateway API v1.2+); `""` keeps the gateway's default | `40s` |
 | `api.terminationGracePeriodSeconds` | Seconds Kubernetes waits before killing an API pod; at least 45: the API's 35s shutdown wait plus about 10s of cleanup | `45` |
 | `postgresql.persistence.size` | PVC size | `20Gi` |
-| `postgresql.external.enabled` | Use external PostgreSQL | `false` |
+| `postgresql.external.enabled` | Use external PostgreSQL (18 or 19) | `false` |
 | `postgresql.external.host` | External PostgreSQL host | `""` |
 | `postgresql.external.port` | External PostgreSQL port | `5432` |
 | `postgresql.external.database` | Database the services use | `shoehorn` |
