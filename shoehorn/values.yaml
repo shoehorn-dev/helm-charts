@@ -547,7 +547,7 @@ cerbos:
   # TLS follows global.mtls.enabled (no separate toggle).
 
 # PostgreSQL 18.
-# Set enabled: false and configure `external` to use a managed instance.
+# Set enabled: false and configure `external` to use a managed instance (PostgreSQL 18 or 19).
 postgresql:
   name: postgresql
   annotations: {}

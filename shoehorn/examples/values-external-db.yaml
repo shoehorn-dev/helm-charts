@@ -83,7 +83,7 @@ replicaCount:
   cerbos: 2
 
 # ============================================================================
-# External PostgreSQL (AWS RDS, Azure Database, Cloud SQL, etc.)
+# External PostgreSQL 18 or 19 (AWS RDS, Azure Database, Cloud SQL, etc.)
 # ============================================================================
 # Database credentials live in their OWN Secret, synced from RDS by ESO.
 # Both refs explicitly override `name:` to point away from secret.defaultName.
