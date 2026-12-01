@@ -67,7 +67,7 @@ annotations:
 
   artifacthub.io/screenshots: |
      - title: Dashboard
-       url: https://shoehorn.dev/dashboard.png
+       url: https://shoehorn.dev/product/dashboard.png
 
   # What the NEXT release changes, published as written (Artifact Hub and the
   # GitHub release notes). After a release, the first change to this chart
@@ -86,3 +86,5 @@ annotations:
       description: "The install notes warn when ingress.hosts does not list global.domain, since the printed URLs and the sign-in callback use it."
     - kind: changed
       description: "Updated the cert-manager dependency from v1.20.0 to v1.20.5."
+    - kind: fixed
+      description: "The Artifact Hub screenshot pointed at https://shoehorn.dev/dashboard.png, which does not exist (the site's file names are case-sensitive), so the chart page showed a broken image. It now points at https://shoehorn.dev/product/dashboard.png."
