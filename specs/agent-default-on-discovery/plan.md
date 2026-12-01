@@ -44,7 +44,7 @@ checksum covers every key by construction.
       applies to helm OR connected).
 - [x] `values.schema.json`: check for defaults/descriptions of these keys.
 - [x] Examples: values-scoped.yaml gets a commented opt-out; the others stay on the defaults.
-- [x] `Chart.yaml`: version `0.8.0`, replace `artifacthub.io/changes`
+- [x] `Chart.yaml`: version `0.7.2`, replace `artifacthub.io/changes`
       (0.7.1 is released) with: changed (default-on, upgrade grants Secret
       list; how to opt out), fixed (checksum restarts).
 

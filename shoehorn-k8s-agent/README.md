@@ -311,7 +311,7 @@ helm history shoehorn-k8s-agent -n shoehorn
 helm rollback shoehorn-k8s-agent 1 -n shoehorn
 ```
 
-### Upgrading to 0.8.0
+### Upgrading to 0.7.2
 
 - **Discovery is on by default.** `agent.connected.enabled` and `agent.helm.enabled` now default to `true`. If you never set them, the upgrade gives the agent `list` on Secrets (cluster-wide in the default scope mode) and read access to ServiceAccounts, ConfigMaps, PVCs and RBAC objects. To keep the previous RBAC, set both to `false` (see [Connected-resource and Helm release discovery](#connected-resource-and-helm-release-discovery-broader-rbac)).
 - **`--reuse-values` keeps the old defaults.** Helm's `--reuse-values` reuses the previous chart version's defaults, so discovery stays off after such an upgrade. A plain `helm upgrade -f your-values.yaml`, or `--reset-then-reuse-values`, applies the new defaults.

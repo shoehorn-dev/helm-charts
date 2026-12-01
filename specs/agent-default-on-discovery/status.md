@@ -16,7 +16,7 @@ where the current agent is OOMKilled.
 Chart panel findings fixed since: P-1 (agent side + chart helmValidate),
 P-2 (agent side), P-3 wording (values, schema, README, Chart.yaml), P-4/P-5
 (checksum script asserts checksum == sha256 of the rendered ConfigMap data;
-fails all 10 sets on main), P-6, P-7 (README "Upgrading to 0.8.0"), P-8
+fails all 10 sets on main), P-6, P-7 (README "Upgrading to 0.7.2"), P-8
 (schema bound + changelog), P-9, P-10 (NOTES Discovery line), P-11, P-12,
 P-13, P-14 (call-count docs, page size 10). helm unittest 58/58, lint clean,
 release_tool check ok (7 entries), checksum 10/10.
@@ -56,6 +56,7 @@ Live cross-check (read-only) of the QA cluster: see research file.
   restart the pod. Fixed by making the helper the single source of the
   ConfigMap data.
 - 2026-11-30: Chart version 0.7.1 -> 0.8.0 (behavior and RBAC change on upgrade).
+- 2026-12-01: Anders: chart version 0.7.2, not 0.8.0.
 - 2026-11-30: Schema now types `helm`, `connected`, `manifestMirror`,
   `nodeInfo` (none were in it). A quoted "false" is truthy to the RBAC `if`
   but renders "false" to the agent: Secret grant kept while the feature is
@@ -93,7 +94,7 @@ source), so such upgrades keep connected/helm off; plain upgrade and
 | P-4 | Important | No | Checksum script: a case whose render fails yields "" != DEFAULT -> "ok". (QA-1, exc F5/F6) | Capture first; fail on render error or empty checksum. |
 | P-5 | Important | No | Checksum script lists cases by hand; misses many conditional keys and can drift. (QA-2, code N2) | Derive every ConfigMap key from a full render; require each to move the checksum. |
 | P-6 | Important | No | Scoped opt-out combinations and helm.namespace/interval values untested. (QA-3, QA-4) | Add tests. |
-| P-7 | Important | No | No upgrade note in README: RBAC widening, quoted booleans, `--reuse-values` keeps old defaults. (api A1, exc F2) | README "Upgrading to 0.8.0". |
+| P-7 | Important | No | No upgrade note in README: RBAC widening, quoted booleans, `--reuse-values` keeps old defaults. (api A1, exc F2) | README "Upgrading to 0.7.2". |
 | P-8 | Important | No | `helm.interval` pattern rejects valid Go durations (1h30m) and does not bound 30s-1h; a leftover `2h` now crash-loops. Not in changelog. (api A2, config F2/F3) | Pattern matching the agent's accepted range; changelog. |
 | P-9 | Important | Partly | Typos (`agent.helm.enable`) silently ignored -> opt-out fails open; `--set agent.helm=null` / `enabled=null` give a raw nil-pointer error or a bare key. (api A3, exc F1/F2) | Schema: `additionalProperties: false` + `required: [enabled]` on the four toggles; agent requires them. |
 | P-10 | Important | No | NOTES.txt says nothing about discovery being on / Secret grant / opt-out. (logging L2) | Add a line. |
