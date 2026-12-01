@@ -80,19 +80,48 @@ is prefixed with "v" to match the release workflow's tag format
 {{- end }}
 
 {{/*
-ConfigMap data for checksum calculation.
-Must mirror configmap.yaml exactly so pod restarts on any config change.
+The agent ConfigMap data. configmap.yaml renders it and the Deployment's
+checksum/config hashes it, so the pod restarts on every config change. Keep
+it the single source: never copy these keys elsewhere.
 */}}
 {{- define "shoehorn-agent.configmap" -}}
+{{- $tool := include "shoehorn-agent.gitopsTool" . -}}
 SHOEHORN_API_ENDPOINT: {{ .Values.shoehorn.apiURL | required "shoehorn.apiURL is required" | quote }}
 SHOEHORN_CLUSTER_ID: {{ .Values.shoehorn.cluster.id | required "shoehorn.cluster.id is required" | quote }}
 SHOEHORN_CLUSTER_NAME: {{ .Values.shoehorn.cluster.name | default .Values.shoehorn.cluster.id | quote }}
+{{- if .Values.shoehorn.cluster.provider }}
+SHOEHORN_PROVIDER: {{ .Values.shoehorn.cluster.provider | quote }}
+{{- end }}
+{{- if .Values.shoehorn.cluster.region }}
+SHOEHORN_REGION: {{ .Values.shoehorn.cluster.region | quote }}
+{{- end }}
+{{- if .Values.shoehorn.cluster.environment }}
+SHOEHORN_ENVIRONMENT: {{ .Values.shoehorn.cluster.environment | quote }}
+{{- end }}
 SHOEHORN_LOG_LEVEL: {{ .Values.agent.logLevel | quote }}
 SHOEHORN_LOG_FORMAT: {{ .Values.agent.logFormat | quote }}
 SHOEHORN_BATCH_INTERVAL: {{ .Values.agent.batchInterval | quote }}
 SHOEHORN_BATCH_SIZE: {{ .Values.agent.batchSize | quote }}
+{{- if .Values.agent.eventChannelSize }}
+SHOEHORN_EVENT_CHANNEL_SIZE: {{ .Values.agent.eventChannelSize | quote }}
+{{- end }}
+{{- if .Values.agent.batchChannelSize }}
+SHOEHORN_BATCH_CHANNEL_SIZE: {{ .Values.agent.batchChannelSize | quote }}
+{{- end }}
+{{- if .Values.agent.resyncPeriod }}
+SHOEHORN_RESYNC_PERIOD: {{ .Values.agent.resyncPeriod | quote }}
+{{- end }}
+{{- if .Values.agent.rateLimit }}
+SHOEHORN_RATE_LIMIT: {{ .Values.agent.rateLimit | quote }}
+{{- end }}
+{{- if .Values.agent.rateBurst }}
+SHOEHORN_RATE_BURST: {{ .Values.agent.rateBurst | quote }}
+{{- end }}
 SHOEHORN_PUSH_RETRIES: {{ .Values.agent.pushRetries | quote }}
 SHOEHORN_PUSH_TIMEOUT: {{ .Values.agent.pushTimeout | quote }}
+{{- if .Values.agent.fullSyncMaxWait }}
+SHOEHORN_FULL_SYNC_MAX_WAIT: {{ .Values.agent.fullSyncMaxWait | quote }}
+{{- end }}
 SHOEHORN_HEARTBEAT_INTERVAL: {{ .Values.agent.heartbeatInterval | quote }}
 SHOEHORN_HEALTH_PORT: {{ .Values.agent.healthPort | quote }}
 SHOEHORN_IN_CLUSTER: "true"
@@ -116,13 +145,12 @@ SHOEHORN_SCOPE_MODE: {{ .Values.agent.kubernetes.scopeMode | quote }}
 {{- end }}
 {{- if .Values.agent.annotations }}
 SHOEHORN_ANNOTATION_DEFAULT_BEHAVIOR: {{ .Values.agent.annotations.defaultBehavior | default "monitor-all" | quote }}
-SHOEHORN_ANNOTATION_DEFAULT_LEVEL: {{ .Values.agent.annotations.defaultLevel | default "basic" | quote }}
+SHOEHORN_ANNOTATION_DEFAULT_LEVEL: {{ .Values.agent.annotations.defaultLevel | default "full" | quote }}
 {{- end }}
 {{- if .Values.agent.metrics }}
 SHOEHORN_METRICS_SAMPLE_INTERVAL: {{ .Values.agent.metrics.sampleInterval | default "5m" | quote }}
 SHOEHORN_METRICS_WINDOW_HOURS: {{ .Values.agent.metrics.windowHours | default 168 | quote }}
 {{- end }}
-{{- $tool := include "shoehorn-agent.gitopsTool" . -}}
 {{- if $tool }}
 SHOEHORN_GITOPS_TOOL: {{ $tool | quote }}
 SHOEHORN_GITOPS_WATCH_ALL_NAMESPACES: {{ .Values.agent.gitops.watchAllNamespaces | toString | quote }}
@@ -137,18 +165,27 @@ SHOEHORN_GITOPS_ARGOCD_SERVER_URL: {{ .Values.agent.gitops.argocd.serverURL | qu
 SHOEHORN_GITOPS_FLUXCD_NAMESPACE: {{ .Values.agent.gitops.fluxcd.namespace | default "flux-system" | quote }}
 {{- end }}
 {{- end }}
+{{- /* Helm and connected discovery are always rendered: an explicit "false"
+       keeps the opt-out working whatever the agent's own default is. */}}
+SHOEHORN_HELM_ENABLED: {{ .Values.agent.helm.enabled | quote }}
 {{- if .Values.agent.helm.enabled }}
-SHOEHORN_HELM_ENABLED: "true"
 SHOEHORN_HELM_NAMESPACE: {{ .Values.agent.helm.namespace | default "" | quote }}
 SHOEHORN_HELM_INTERVAL: {{ .Values.agent.helm.interval | default "5m" | quote }}
 {{- end }}
+SHOEHORN_CONNECTED_ENABLED: {{ .Values.agent.connected.enabled | quote }}
+{{- /* Always rendered: the agent's own default is on, so omitting the key
+       would not turn the mirror off. */}}
+SHOEHORN_MANIFEST_MIRROR_ENABLED: {{ .Values.agent.manifestMirror.enabled | quote }}
+{{- /* Always rendered: the agent's own default is on, so omitting the key
+       would not turn node/control-plane version collection off. */}}
+SHOEHORN_NODE_INFO_ENABLED: {{ .Values.agent.nodeInfo.enabled | quote }}
 {{- end }}
 
 {{/*
-Kubernetes API client rate limit env, shared by configmap.yaml and the config
-checksum above. Each key renders only when its value is set, so the agent's own
-default applies otherwise. Any set value renders, 0 included: the agent refuses
-an invalid value at startup instead of silently falling back to its default.
+Kubernetes API client rate limit env, part of the ConfigMap data above. Each
+key renders only when its value is set, so the agent's own default applies
+otherwise. Any set value renders, 0 included: the agent refuses an invalid
+value at startup instead of silently falling back to its default.
 */}}
 {{- define "shoehorn-agent.kubeAPILimitsEnv" -}}
 {{- $qps := .Values.agent.kubernetes.apiQPS -}}
@@ -228,6 +265,19 @@ Validate GitOps config. Call once from a template that always renders
 {{- end -}}
 {{- if and (or $g.argocd.serverURL $g.argocd.token) (ne $tool "argocd") -}}
 {{- fail "agent.gitops.argocd.serverURL/token are set but ArgoCD is not enabled — set agent.gitops.argocd.enabled=true (these creds are optional and only power the UI Sync/Refresh actions)" -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Validate Helm release detection. In scopeMode namespaces the chart grants
+Secret list only in agent.kubernetes.namespaces, so a Helm namespace elsewhere
+would be refused on every scan. The agent refuses it at startup too.
+*/}}
+{{- define "shoehorn-agent.helmValidate" -}}
+{{- $k := .Values.agent.kubernetes -}}
+{{- $h := .Values.agent.helm -}}
+{{- if and (eq $k.scopeMode "namespaces") $h.enabled $h.namespace (not (has $h.namespace ($k.namespaces | default list))) -}}
+{{- fail (printf "agent.helm.namespace %q is not one of agent.kubernetes.namespaces; in scopeMode namespaces the agent can only read Secrets in the watched namespaces. Leave agent.helm.namespace empty to scan them all." $h.namespace) -}}
 {{- end -}}
 {{- end -}}
 

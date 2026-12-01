@@ -114,7 +114,7 @@ The chart fails template rendering if any of these are missing, with a clear err
 `namespaces` and `excludeNamespaces` are mutually exclusive: when `namespaces` is set, `excludeNamespaces` is ignored. NetworkPolicy and CiliumNetworkPolicy informers are always on and unaffected by `watchedKinds`.
 
 `apiQPS` and `apiBurst` limit the agent's own Kubernetes API calls. They are separate from `agent.rateLimit`, which limits how many watched events a second enter the agent.
-- With connected resources on, a push makes about 2 + 7 × (namespaces in the push) calls, one at a time. A push therefore takes the limiter's wait plus every call's response time.
+- With connected resources on, a push makes about 2 + 7 × (namespaces in the push) calls, one at a time, plus one more for every further 10 ConfigMaps or 10 Secrets in a namespace (they are read 10 at a time to bound memory). A push therefore takes the limiter's wait plus every call's response time.
 - On clusters with many namespaces, raise the limit so a large push finishes quickly, and inside the agent's 20-second shutdown window. The API server's priority and fairness still protect the server.
 
 With `scopeMode: cluster` (the default), the agent watches the whole cluster and filters to `namespaces` in-process. With `scopeMode: namespaces` it runs one watch per entry in `namespaces` (which must be non-empty) and the chart swaps the cluster-wide ClusterRole for a Role in each watched namespace plus a minimal ClusterRole. Use it to run one install per tenant on a shared cluster. See [`examples/values-scoped.yaml`](examples/values-scoped.yaml).
@@ -141,18 +141,26 @@ Per-resource annotations:
 | `shoehorn.dev/collect-pod-metrics` | `"true"` / `"false"` |
 | `shoehorn.dev/collect-events` | `"true"` / `"false"` |
 
-### Optional discovery (broader RBAC)
+### Connected-resource and Helm release discovery (broader RBAC)
 
-Both are off by default and independent of each other. Turning one on doesn't turn on the other.
+Both are on by default. Set either to `false` to turn it off; they are independent of each other.
 
 | Parameter | What it adds | Default |
 |---|---|---|
-| `agent.connected.enabled` | Resolves Services, ConfigMaps, Secrets, ServiceAccounts, RoleBindings, ClusterRoleBindings, Roles, ClusterRoles, and PVCs connected to each workload | `false` |
-| `agent.helm.enabled` | Reads `helm.sh/release.v1` Secrets to surface Helm releases and the resources each one manages | `false` |
-| `agent.helm.namespace` | Namespace to scan for release Secrets, or `""` for all | `""` |
-| `agent.helm.interval` | How often the agent rescans for releases (30s to 1h) | `5m` |
+| `agent.connected.enabled` | Resolves Services, ConfigMaps, Secrets, ServiceAccounts, RoleBindings, ClusterRoleBindings, Roles, ClusterRoles, and PVCs connected to each workload | `true` |
+| `agent.helm.enabled` | Reads `helm.sh/release.v1` Secrets to surface Helm releases and the resources each one manages | `true` |
+| `agent.helm.namespace` | Namespace to scan for release Secrets. `""` scans all namespaces, or with `scopeMode: namespaces` the watched namespaces; there a set value must be one of `agent.kubernetes.namespaces` | `""` |
+| `agent.helm.interval` | How often the agent rescans for releases: 30s to 3600s, 1m to 60m, or 1h, in a single unit | `5m` |
 
-**SECURITY:** both grant `list` on Secrets in the watched namespaces, and Kubernetes' `list` on Secrets returns full secret data, not just names. With `agent.connected.enabled`, the agent only ever transmits Secret *key names*, never values, but the RBAC grant still allows reading them. `agent.helm.enabled` only reads `helm.sh/release.v1` Secrets, but the RBAC grant covers every Secret in scope. Leave both off unless you need the discovery they provide.
+**SECURITY:** both grant `list` on Secrets, and Kubernetes' `list` on Secrets returns full secret data, not just names. In the default cluster scope mode the grant is cluster-wide: every namespace, `kube-system` included, whatever `agent.kubernetes.namespaces` filters. With `agent.kubernetes.scopeMode: namespaces` it covers only the listed namespaces. With `agent.connected.enabled`, the agent only ever transmits Secret *key names*, never values, but the RBAC grant still allows reading them. `agent.helm.enabled` only reads `helm.sh/release.v1` Secrets, but the RBAC grant covers every Secret in scope. The Secret rule is removed only when both are `false`. If your policy forbids the agent from reading Secrets, turn both off:
+
+```yaml
+agent:
+  connected:
+    enabled: false
+  helm:
+    enabled: false
+```
 
 ### High availability
 
@@ -274,10 +282,13 @@ The chart creates a ClusterRole with read-only access:
 |---|---|---|
 | `apps` | deployments, statefulsets, daemonsets | Workload discovery |
 | `batch` | cronjobs, jobs | Batch workloads |
-| `""` (core) | namespaces, pods, services, events | Core resources |
+| `""` (core) | namespaces, nodes, pods, services, events | Core resources |
 | `networking.k8s.io` | ingresses, networkpolicies | Ingress and NetworkPolicy visibility |
 | `cilium.io` | ciliumnetworkpolicies, ciliumclusterwidenetworkpolicies | Cilium visibility (skipped if CRDs missing) |
 | `metrics.k8s.io` | pods | Resource usage (needs metrics-server) |
+| `""` (core) | secrets (`list` only) | Helm release and connected-resource discovery; removed when both `agent.helm.enabled` and `agent.connected.enabled` are `false` |
+| `""` (core) | serviceaccounts, configmaps, persistentvolumeclaims | Connected-resource discovery; removed with `agent.connected.enabled=false` |
+| `rbac.authorization.k8s.io` | roles, rolebindings, clusterroles, clusterrolebindings | Connected-resource discovery; removed with `agent.connected.enabled=false` |
 | `coordination.k8s.io` | leases | Leader election |
 
 When `agent.gitops.watchAllNamespaces=true`, additional CRD access is added for ArgoCD (`argoproj.io`) or FluxCD (`kustomize.toolkit.fluxcd.io`, `helm.toolkit.fluxcd.io`, `source.toolkit.fluxcd.io`). When `watchAllNamespaces=false`, the chart creates a namespaced `Role` instead, scoped to the tool's namespace.
@@ -286,9 +297,9 @@ When `agent.gitops.watchAllNamespaces=true`, additional CRD access is added for 
 
 With `agent.kubernetes.scopeMode: namespaces`, the cluster-wide ClusterRole is replaced by:
 
-- A `Role` plus `RoleBinding` in each watched namespace, carrying the workload, networking, Cilium, metrics, and (if `agent.helm.enabled`) Secret-list rules.
+- A `Role` plus `RoleBinding` in each watched namespace, carrying the workload, networking, Cilium, and metrics rules, the Secret-list rule (while `agent.helm.enabled` or `agent.connected.enabled` is on), and the connected-resource rules for ServiceAccounts, ConfigMaps, PVCs, Roles, and RoleBindings (while `agent.connected.enabled` is on).
 - A `Role` plus `RoleBinding` for leader-election leases in the release namespace.
-- A minimal ClusterRole (`<release>-scoped`) granting `get` on the listed namespaces by name, read-only `nodes` (node count and provider detection), and read access to cluster-scoped Cilium policies. The node and Cilium rules are read-only and not tenant-sensitive; drop them from your copy if policy forbids cluster-scoped reads, and the agent degrades gracefully.
+- A minimal ClusterRole (`<release>-scoped`) granting `get` on the listed namespaces by name, read-only `nodes` (node count and provider detection), and read access to cluster-scoped Cilium policies. The node and Cilium rules are read-only and not tenant-sensitive; drop them from your copy if policy forbids cluster-scoped reads, and the agent degrades gracefully. While `agent.connected.enabled` is on, it also grants `get` and `list` on ClusterRoles and ClusterRoleBindings; set it to `false` to keep the scoped install free of those cluster-wide reads.
 
 ## Upgrading
 
@@ -299,6 +310,14 @@ helm upgrade shoehorn-k8s-agent oci://ghcr.io/shoehorn-dev/helm-charts/shoehorn-
 helm history shoehorn-k8s-agent -n shoehorn
 helm rollback shoehorn-k8s-agent 1 -n shoehorn
 ```
+
+### Upgrading to 0.7.2
+
+- **Discovery is on by default.** `agent.connected.enabled` and `agent.helm.enabled` now default to `true`. If you never set them, the upgrade gives the agent `list` on Secrets (cluster-wide in the default scope mode) and read access to ServiceAccounts, ConfigMaps, PVCs and RBAC objects. To keep the previous RBAC, set both to `false` (see [Connected-resource and Helm release discovery](#connected-resource-and-helm-release-discovery-broader-rbac)).
+- **`--reuse-values` keeps the old defaults.** Helm's `--reuse-values` reuses the previous chart version's defaults, so discovery stays off after such an upgrade. A plain `helm upgrade -f your-values.yaml`, or `--reset-then-reuse-values`, applies the new defaults.
+- **Booleans must be booleans.** `agent.connected.enabled`, `agent.helm.enabled`, `agent.manifestMirror.enabled` and `agent.nodeInfo.enabled` reject quoted values such as `"false"`, and the four blocks reject unknown keys, so a misspelt opt-out fails the install instead of being ignored.
+- **`agent.helm.interval`** must be 30s to 3600s, 1m to 60m, or 1h, in a single unit; the agent refused anything else at startup.
+- **Every config change restarts the agent.** Some values (cluster provider, region and environment, the channel sizes, `resyncPeriod`, `rateLimit`, `rateBurst`, `fullSyncMaxWait`, `connected`, `manifestMirror`, `nodeInfo`) used to update the ConfigMap without a restart. They now restart the agent, as the rest did.
 
 ## Troubleshooting
 

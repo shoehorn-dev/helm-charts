@@ -95,6 +95,11 @@ jobs:
       - name: Unit test shoehorn-k8s-agent
         run: helm unittest shoehorn-k8s-agent/
 
+      # helm-unittest renders one release at a time, so it can't check that a
+      # config change changes the pod's checksum/config and restarts the agent.
+      - name: Check shoehorn-k8s-agent config changes restart the agent
+        run: bash .github/scripts/check_agent_config_checksum.sh shoehorn-k8s-agent
+
       # The agent releases on its own schedule. If Chart.yaml names an agent
       # version that was never published, a default install cannot pull its image.
       - name: Check the agent chart's default image is published
