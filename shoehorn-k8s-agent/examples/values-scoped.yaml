@@ -13,3 +13,10 @@ agent:
     namespaces:
       - payments
       - payments-staging
+  # Connected-resource and Helm release discovery are on by default and grant
+  # list on Secrets in the listed namespaces (plus ClusterRole/Binding reads
+  # for connected resources). If tenant policy forbids that, turn both off:
+  # connected:
+  #   enabled: false
+  # helm:
+  #   enabled: false

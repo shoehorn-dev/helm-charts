@@ -2,7 +2,7 @@ apiVersion: v2
 name: shoehorn-k8s-agent
 description: Kubernetes agent for Shoehorn, the Intelligent Developer Platform. Discovers and syncs workloads.
 type: application
-version: 0.7.1
+version: 0.8.0
 appVersion: "0.6.000"
 
 home: https://shoehorn.dev
@@ -57,3 +57,15 @@ annotations:
   artifacthub.io/changes: |
     - kind: fixed
       description: "The README and values.yaml said image.tag defaults to the chart's appVersion. It defaults to v<appVersion>, the tag the agent images are published under."
+    - kind: changed
+      description: "agent.connected.enabled and agent.helm.enabled now default to true, so connected-resource and Helm release discovery are on unless you turn them off. On upgrade the agent gains list on Secrets, cluster-wide in the default cluster scope mode or in agent.kubernetes.namespaces with scopeMode namespaces (connected-resource discovery sends only Secret key names, never values), and get/list on ServiceAccounts, ConfigMaps, PVCs, Roles, RoleBindings, ClusterRoles and ClusterRoleBindings. To keep the previous RBAC, set both to false. helm upgrade --reuse-values keeps the previous chart's defaults, so discovery stays off after such an upgrade."
+    - kind: changed
+      description: "Breaking: agent.connected.enabled, agent.helm.enabled, agent.manifestMirror.enabled and agent.nodeInfo.enabled must be booleans, and those four blocks refuse unknown keys, so a misspelt opt-out fails the install instead of being ignored. Remove the quotes if you set one as a string. A quoted \"false\" was accepted before and could keep the Secret grant while the agent was told the feature was off."
+    - kind: changed
+      description: "Breaking: agent.helm.interval must be 30s to 3600s, 1m to 60m, or 1h, in a single unit. The agent refused anything outside 30s to 1h at startup; the chart now refuses it at install."
+    - kind: changed
+      description: "With agent.kubernetes.scopeMode namespaces, an empty agent.helm.namespace scans the watched namespaces (it used to list all namespaces, which the scoped RBAC refuses, so no releases were found), and a set agent.helm.namespace must be one of agent.kubernetes.namespaces. Needs the agent release this chart installs."
+    - kind: added
+      description: "The install notes say which discovery features are on, where the agent can list Secrets, and how to opt out."
+    - kind: fixed
+      description: "Changing cluster provider, region or environment, the channel sizes, resyncPeriod, rateLimit, rateBurst, fullSyncMaxWait, connected, manifestMirror or nodeInfo updated the ConfigMap but did not restart the agent, so the change took effect only at its next restart. Every config change now restarts it."

@@ -58,6 +58,7 @@
     "agent": {
       "type": "object",
       "description": "Agent configuration",
+      "required": ["helm", "connected", "manifestMirror", "nodeInfo"],
       "properties": {
         "logLevel": {
           "type": "string",
@@ -278,6 +279,70 @@
               "pattern": "^[0-9]+(s|m)$",
               "default": "10s",
               "examples": ["10s", "30s"]
+            }
+          }
+        },
+        "helm": {
+          "type": "object",
+          "description": "Helm release detection from helm.sh/release.v1 Secrets",
+          "additionalProperties": false,
+          "required": ["enabled"],
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Detect Helm releases. On by default. Grants list on Secrets cluster-wide, or in agent.kubernetes.namespaces with scopeMode namespaces (shared with agent.connected).",
+              "default": true
+            },
+            "namespace": {
+              "type": "string",
+              "description": "Namespace to scan for release Secrets. Empty scans all namespaces, or the watched namespaces with scopeMode namespaces, where a set value must be one of agent.kubernetes.namespaces.",
+              "default": ""
+            },
+            "interval": {
+              "type": "string",
+              "description": "How often the agent rescans for releases, 30s to 1h in seconds, minutes or 1h (the agent rejects anything outside that range)",
+              "pattern": "^(([3-9][0-9]|[1-9][0-9][0-9]|[1-2][0-9][0-9][0-9]|3[0-5][0-9][0-9]|3600)s|([1-9]|[1-5][0-9]|60)m|1h)$",
+              "default": "5m",
+              "examples": ["5m", "30s", "1h"]
+            }
+          }
+        },
+        "connected": {
+          "type": "object",
+          "description": "Connected-resource resolution per workload",
+          "additionalProperties": false,
+          "required": ["enabled"],
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Resolve the ServiceAccounts, bindings, Services, ConfigMaps, Secrets (key names only), and PVCs each workload uses. On by default. Grants list on Secrets cluster-wide, or in agent.kubernetes.namespaces with scopeMode namespaces (shared with agent.helm).",
+              "default": true
+            }
+          }
+        },
+        "manifestMirror": {
+          "type": "object",
+          "description": "Sanitized mirror of ArgoCD Application manifests to the platform",
+          "additionalProperties": false,
+          "required": ["enabled"],
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Mirror ArgoCD Application manifests. On by default; acts only with agent.gitops.argocd.enabled.",
+              "default": true
+            }
+          }
+        },
+        "nodeInfo": {
+          "type": "object",
+          "description": "Node and control-plane version collection for the Infrastructure CVE inventory",
+          "additionalProperties": false,
+          "required": ["enabled"],
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Collect node and control-plane versions. On by default.",
+              "default": true
             }
           }
         },

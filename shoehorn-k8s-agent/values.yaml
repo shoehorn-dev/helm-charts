@@ -117,7 +117,8 @@ agent:
     # Rate limit for the agent's own Kubernetes API calls: requests/sec and
     # burst. Empty = agent defaults (50 and 100). A negative apiQPS turns
     # client-side limiting off. With connected resources on, a push makes about
-    # 2 + 7 x (namespaces in the push) calls; raise these on clusters with many
+    # 2 + 7 x (namespaces in the push) calls, plus one per further 10
+    # ConfigMaps or Secrets in a namespace; raise these on clusters with many
     # namespaces (see examples/values-large-cluster.yaml).
     apiQPS: ""
     apiBurst: ""
@@ -149,39 +150,46 @@ agent:
       enabled: false        # <-- the one knob to turn on Flux
       namespace: flux-system
 
-  # Helm release detection
-  # When enabled, the agent reads helm.sh/release.v1 Secrets to surface Helm
-  # releases and the resources each one manages in the Shoehorn catalog.
+  # Helm release detection (on by default)
+  # The agent reads helm.sh/release.v1 Secrets to surface Helm releases and the
+  # resources each one manages in the Shoehorn catalog.
   helm:
-    # Detect Helm releases (default: disabled)
-    # SECURITY: enabling this grants the agent read access to the contents of
-    # ALL Secrets in the watched namespaces (Kubernetes list on secrets returns
-    # secret data, not just names), not only Helm release secrets. Leave off
-    # unless you need Helm release discovery.
-    enabled: false
+    # SECURITY: this grants the agent list on Secrets, and Kubernetes' list on
+    # Secrets returns their data, not just names. In the default cluster scope
+    # mode the grant is cluster-wide (every namespace, kube-system included);
+    # with scopeMode namespaces it covers only agent.kubernetes.namespaces.
+    # agent.connected needs the same rule, so the Secret grant goes away only
+    # when both are false.
+    # Set false to opt out.
+    enabled: true
 
-    # Namespace to scan for release Secrets, or "" for all namespaces
+    # Namespace to scan for release Secrets. "" scans all namespaces, or with
+    # scopeMode namespaces the watched namespaces; there a set value must be
+    # one of agent.kubernetes.namespaces.
     namespace: ""
 
     # How often the agent rescans for releases (30s to 1h)
     interval: 5m
 
-  # Connected resources resolution
-  # When enabled, the agent resolves and pushes SA, RoleBindings, ClusterRoleBindings,
-  # Services, ConfigMaps, Secrets (key names only, never values), and PVCs that each
-  # workload depends on at runtime.
+  # Connected resources resolution (on by default)
+  # The agent resolves and pushes the SA, RoleBindings, ClusterRoleBindings,
+  # Services, ConfigMaps, Secrets (key names only, never values), and PVCs that
+  # each workload depends on at runtime.
   connected:
-    # Resolve connected resources per workload (default: disabled)
-    # SECURITY: enabling this grants the agent read access to the contents of
-    # ALL Secrets in the watched namespaces (Kubernetes list on secrets returns
-    # secret data, not just names). The agent only ever transmits Secret key
-    # names and never the values, but the granted RBAC still allows reading them.
-    # It also grants list on ServiceAccounts, RoleBindings, ClusterRoleBindings,
-    # Roles, ClusterRoles, ConfigMaps, and PVCs. Leave off unless you need
-    # connected-resource discovery.
-    enabled: false
+    # SECURITY: this grants the agent list on Secrets, and Kubernetes' list on
+    # Secrets returns their data, not just names. In the default cluster scope
+    # mode the grant is cluster-wide (every namespace, kube-system included);
+    # with scopeMode namespaces it covers only agent.kubernetes.namespaces. The
+    # agent only ever transmits Secret key names, never values, but the RBAC
+    # grant still allows reading them. It also grants get and list on
+    # ServiceAccounts, ConfigMaps, PVCs, Roles, RoleBindings, ClusterRoles, and
+    # ClusterRoleBindings. agent.helm needs the same Secret rule, so the Secret
+    # grant goes away only when both are false.
+    # Set false to opt out.
+    enabled: true
 
-  # Manifest mirror (on by default)
+  # Manifest mirror (on by default, but it does nothing unless
+  # agent.gitops.argocd.enabled is true)
   # The agent sanitizes ArgoCD Application manifests and mirrors them to the
   # platform so they are queryable through the MCP k8s_object accessor.
   # Needs agent.gitops.argocd.enabled: it reuses the ArgoCD Application watch,

@@ -1,0 +1,390 @@
+suite: connected-resource and Helm release discovery are on unless turned off
+release:
+  name: test-release
+  namespace: test-ns
+set:
+  shoehorn.apiURL: https://shoehorn.example.test
+  shoehorn.cluster.id: test-cluster
+  shoehorn.apiToken: test-token
+tests:
+  # --- ConfigMap -----------------------------------------------------------
+
+  - it: turns connected resources and Helm releases on by default
+    template: templates/configmap.yaml
+    asserts:
+      - equal:
+          path: data.SHOEHORN_CONNECTED_ENABLED
+          value: "true"
+      - equal:
+          path: data.SHOEHORN_HELM_ENABLED
+          value: "true"
+      - equal:
+          path: data.SHOEHORN_HELM_NAMESPACE
+          value: ""
+      - equal:
+          path: data.SHOEHORN_HELM_INTERVAL
+          value: "5m"
+
+  # The opt-out must hold whatever the agent's own default is, so it renders
+  # an explicit "false" instead of leaving the key out.
+  - it: renders an explicit false when connected resources are turned off
+    template: templates/configmap.yaml
+    set:
+      agent.connected.enabled: false
+    asserts:
+      - equal:
+          path: data.SHOEHORN_CONNECTED_ENABLED
+          value: "false"
+      - equal:
+          path: data.SHOEHORN_HELM_ENABLED
+          value: "true"
+
+  - it: renders an explicit false and no Helm scan settings when Helm releases are turned off
+    template: templates/configmap.yaml
+    set:
+      agent.helm.enabled: false
+    asserts:
+      - equal:
+          path: data.SHOEHORN_HELM_ENABLED
+          value: "false"
+      - notExists:
+          path: data.SHOEHORN_HELM_NAMESPACE
+      - notExists:
+          path: data.SHOEHORN_HELM_INTERVAL
+      - equal:
+          path: data.SHOEHORN_CONNECTED_ENABLED
+          value: "true"
+
+  # --- Cluster-wide RBAC ---------------------------------------------------
+
+  - it: grants Secret list and connected-resource reads by default
+    template: templates/clusterrole.yaml
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: [secrets]
+            verbs: [list]
+      - contains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: [serviceaccounts, configmaps, persistentvolumeclaims]
+            verbs: [get, list]
+      - contains:
+          path: rules
+          content:
+            apiGroups: [rbac.authorization.k8s.io]
+            resources: [roles, rolebindings, clusterroles, clusterrolebindings]
+            verbs: [get, list]
+
+  # Helm release detection reads helm.sh/release.v1 Secrets, so the Secret
+  # rule stays while either feature is on.
+  - it: keeps Secret list for Helm releases when only connected resources are off
+    template: templates/clusterrole.yaml
+    set:
+      agent.connected.enabled: false
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: [secrets]
+            verbs: [list]
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [rbac.authorization.k8s.io]
+            resources: [roles, rolebindings, clusterroles, clusterrolebindings]
+            verbs: [get, list]
+
+  - it: grants no Secret access when both are turned off
+    template: templates/clusterrole.yaml
+    set:
+      agent.connected.enabled: false
+      agent.helm.enabled: false
+    asserts:
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: [secrets]
+            verbs: [list]
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: [serviceaccounts, configmaps, persistentvolumeclaims]
+            verbs: [get, list]
+
+  # --- Namespace-scoped RBAC -----------------------------------------------
+
+  - it: grants Secret list in each watched namespace by default in scoped mode
+    template: templates/scoped-role.yaml
+    documentIndex: 0
+    set:
+      agent.kubernetes.scopeMode: namespaces
+      agent.kubernetes.namespaces: [team-a]
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: team-a
+      - contains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: [secrets]
+            verbs: [list]
+
+  - it: grants cluster-scoped RBAC reads for connected resources by default in scoped mode
+    template: templates/scoped-clusterrole.yaml
+    documentIndex: 0
+    set:
+      agent.kubernetes.scopeMode: namespaces
+      agent.kubernetes.namespaces: [team-a]
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: [rbac.authorization.k8s.io]
+            resources: [clusterroles, clusterrolebindings]
+            verbs: [get, list]
+
+  - it: grants no Secret access in scoped mode when both are turned off
+    template: templates/scoped-role.yaml
+    documentIndex: 0
+    set:
+      agent.kubernetes.scopeMode: namespaces
+      agent.kubernetes.namespaces: [team-a]
+      agent.connected.enabled: false
+      agent.helm.enabled: false
+    asserts:
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: [secrets]
+            verbs: [list]
+
+  # --- Values schema -------------------------------------------------------
+
+  # A quoted "false" is truthy to the RBAC templates, so it would keep the
+  # Secret grant while the ConfigMap says "false". The schema refuses it.
+  - it: refuses a string where connected.enabled takes a boolean
+    template: templates/configmap.yaml
+    set:
+      agent.connected.enabled: "false"
+    asserts:
+      - failedTemplate:
+          errorPattern: "/agent/connected/enabled': got string, want boolean"
+
+  - it: refuses a string where helm.enabled takes a boolean
+    template: templates/configmap.yaml
+    set:
+      agent.helm.enabled: "false"
+    asserts:
+      - failedTemplate:
+          errorPattern: "/agent/helm/enabled': got string, want boolean"
+
+  - it: refuses a string where manifestMirror.enabled takes a boolean
+    template: templates/configmap.yaml
+    set:
+      agent.manifestMirror.enabled: "false"
+    asserts:
+      - failedTemplate:
+          errorPattern: "/agent/manifestMirror/enabled': got string, want boolean"
+
+  - it: refuses a string where nodeInfo.enabled takes a boolean
+    template: templates/configmap.yaml
+    set:
+      agent.nodeInfo.enabled: "false"
+    asserts:
+      - failedTemplate:
+          errorPattern: "/agent/nodeInfo/enabled': got string, want boolean"
+
+  # --- Helm scan settings --------------------------------------------------
+
+  - it: renders the Helm namespace and interval it is given
+    template: templates/configmap.yaml
+    set:
+      agent.helm.namespace: platform
+      agent.helm.interval: 90s
+    asserts:
+      - equal:
+          path: data.SHOEHORN_HELM_NAMESPACE
+          value: platform
+      - equal:
+          path: data.SHOEHORN_HELM_INTERVAL
+          value: 90s
+
+  # The agent refuses an interval outside 30s..1h at startup, so the schema
+  # refuses it at install time instead of letting the pod crash-loop.
+  - it: accepts the Helm interval bounds
+    template: templates/configmap.yaml
+    set:
+      agent.helm.interval: 30s
+    asserts:
+      - equal:
+          path: data.SHOEHORN_HELM_INTERVAL
+          value: 30s
+
+  - it: accepts a one-hour Helm interval
+    template: templates/configmap.yaml
+    set:
+      agent.helm.interval: 1h
+    asserts:
+      - equal:
+          path: data.SHOEHORN_HELM_INTERVAL
+          value: 1h
+
+  - it: refuses a Helm interval under 30s
+    template: templates/configmap.yaml
+    set:
+      agent.helm.interval: 29s
+    asserts:
+      - failedTemplate:
+          errorPattern: "/agent/helm/interval'"
+
+  - it: refuses a Helm interval over 1h
+    template: templates/configmap.yaml
+    set:
+      agent.helm.interval: 61m
+    asserts:
+      - failedTemplate:
+          errorPattern: "/agent/helm/interval'"
+
+  # --- Opt-out must not fail open ------------------------------------------
+
+  # A misspelt key would otherwise be ignored and leave the feature, and its
+  # Secret grant, on.
+  - it: refuses an unknown key under agent.connected
+    template: templates/configmap.yaml
+    set:
+      agent.connected.enable: false
+    asserts:
+      - failedTemplate:
+          errorPattern: "/agent/connected'.*additional properties 'enable' not allowed"
+
+  - it: refuses an unknown key under agent.helm
+    template: templates/configmap.yaml
+    set:
+      agent.helm.enable: false
+    asserts:
+      - failedTemplate:
+          errorPattern: "/agent/helm'.*additional properties 'enable' not allowed"
+
+  # --- Scoped mode opt-out combinations -----------------------------------
+
+  - it: keeps Secret list but drops connected rules in scoped mode when only connected is off
+    template: templates/scoped-role.yaml
+    documentIndex: 0
+    set:
+      agent.kubernetes.scopeMode: namespaces
+      agent.kubernetes.namespaces: [team-a]
+      agent.connected.enabled: false
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: [secrets]
+            verbs: [list]
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: [serviceaccounts, configmaps, persistentvolumeclaims]
+            verbs: [get, list]
+
+  - it: drops cluster-scoped RBAC reads in scoped mode when connected is off
+    template: templates/scoped-clusterrole.yaml
+    documentIndex: 0
+    set:
+      agent.kubernetes.scopeMode: namespaces
+      agent.kubernetes.namespaces: [team-a]
+      agent.connected.enabled: false
+    asserts:
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [rbac.authorization.k8s.io]
+            resources: [clusterroles, clusterrolebindings]
+            verbs: [get, list]
+
+  - it: keeps Secret list and connected rules in scoped mode when only Helm is off
+    template: templates/scoped-role.yaml
+    documentIndex: 0
+    set:
+      agent.kubernetes.scopeMode: namespaces
+      agent.kubernetes.namespaces: [team-a]
+      agent.helm.enabled: false
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: [secrets]
+            verbs: [list]
+      - contains:
+          path: rules
+          content:
+            apiGroups: [rbac.authorization.k8s.io]
+            resources: [roles, rolebindings]
+            verbs: [get, list]
+
+  # --set agent.connected.enabled=null deletes the key; without a schema rule
+  # the ConfigMap would get a bare key and the agent its own default.
+  - it: refuses a null connected.enabled with a schema error
+    template: templates/configmap.yaml
+    set:
+      agent.connected.enabled: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "/agent/connected'.*missing propert"
+
+  - it: refuses a null agent.helm block with a schema error
+    template: templates/configmap.yaml
+    set:
+      agent.helm: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "/agent'.*missing propert.*helm"
+
+  # --- Helm namespace in namespace scope mode ------------------------------
+
+  # The scoped Roles grant Secret list only in the watched namespaces, so a
+  # Helm namespace elsewhere would be refused on every scan; the agent refuses
+  # it at startup, and the chart refuses to render it.
+  - it: refuses a Helm namespace outside the watched namespaces in scoped mode
+    template: templates/configmap.yaml
+    set:
+      agent.kubernetes.scopeMode: namespaces
+      agent.kubernetes.namespaces: [team-a]
+      agent.helm.namespace: kube-system
+    asserts:
+      - failedTemplate:
+          errorPattern: "agent.helm.namespace"
+
+  - it: accepts a Helm namespace that is watched in scoped mode
+    template: templates/configmap.yaml
+    set:
+      agent.kubernetes.scopeMode: namespaces
+      agent.kubernetes.namespaces: [team-a, team-b]
+      agent.helm.namespace: team-b
+    asserts:
+      - equal:
+          path: data.SHOEHORN_HELM_NAMESPACE
+          value: team-b
+
+  - it: accepts any Helm namespace when Helm detection is off in scoped mode
+    template: templates/configmap.yaml
+    set:
+      agent.kubernetes.scopeMode: namespaces
+      agent.kubernetes.namespaces: [team-a]
+      agent.helm.enabled: false
+      agent.helm.namespace: kube-system
+    asserts:
+      - equal:
+          path: data.SHOEHORN_HELM_ENABLED
+          value: "false"
