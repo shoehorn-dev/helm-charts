@@ -495,18 +495,19 @@ auth:
   # an OIDC bearer token from your IdP. Personal access tokens keep working
   # either way, so turning this off never breaks an existing MCP setup.
   #
-  # On by default since the 2026-07-28 MCP spec became final. If the audience
-  # or the public MCP URL can't be resolved, the platform logs a warning and
-  # keeps serving personal access tokens only rather than failing to start.
-  # Setting this to true explicitly turns that warning into a startup error,
-  # which is what you want once you rely on OAuth.
+  # auto (the default) turns it on when the audience and the public MCP URL
+  # can be worked out. If they can't, the API logs a warning and keeps serving
+  # personal access tokens only, instead of failing to start. true makes that
+  # a startup error, which is what you want once you rely on OAuth. false
+  # turns it off.
   mcp:
-    enabled: true
-    # Expected audience for MCP bearer tokens. Empty auto-derives from the
+    enabled: auto
+    # Expected audience for MCP bearer tokens. Empty works it out from the
     # active provider: zitadel uses the project ID, entra-id accepts both
     # api://<client-id> and the bare client ID, okta on the default
-    # authorization server uses api://default. Set explicitly when fronting
-    # MCP with a dedicated Okta custom authorization server.
+    # authorization server uses api://default, and keycloak uses the MCP URL
+    # (add an Audience mapper in Keycloak that puts it in the token). Set it
+    # when fronting MCP with a dedicated Okta custom authorization server.
     audience: ""
     # OAuth application an admin registered in the IdP for MCP clients to
     # authenticate as. Required before the MCP setup page can offer company

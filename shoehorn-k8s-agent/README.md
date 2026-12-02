@@ -1,6 +1,6 @@
 # Shoehorn Kubernetes Agent
 
-Discovers Kubernetes workloads, GitOps applications, and pod-to-pod network flows, then syncs them to Shoehorn for the service catalog and dependency map.
+Discovers Kubernetes workloads and GitOps applications, then syncs them to Shoehorn for the service catalog and dependency map.
 
 ## TL;DR
 

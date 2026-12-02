@@ -1,0 +1,53 @@
+suite: MCP OAuth toggle
+templates:
+  - templates/deployment-api.yaml
+  # The API's checksum/config annotation hashes this ConfigMap.
+  - templates/configmap-backend.yaml
+release:
+  name: test-release
+  namespace: test-ns
+set:
+  image.tag: 0.0.0-test
+  global.domain: idp.acme.test
+  secret.defaultName: shoehorn-shared
+  # Keycloak: the install that hit the crash (evaluator report 2026-12-02).
+  auth.provider: keycloak
+  auth.audience: shoehorn-web
+  auth.keycloak.url: https://keycloak.example.com
+  auth.keycloak.realm: shoehorn
+  auth.keycloak.clientId: shoehorn-web
+  auth.keycloak.clientSecretRef.key: keycloak_client_secret
+tests:
+  # "true" is strict: an IdP the API can't resolve stops it from starting.
+  # The default must be the forgiving "auto", which warns and keeps
+  # personal access tokens working.
+  - it: defaults to auto
+    template: templates/deployment-api.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MCP_OAUTH_ENABLED
+            value: "auto"
+
+  - it: passes an explicit true through
+    set:
+      auth.mcp.enabled: true
+    template: templates/deployment-api.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MCP_OAUTH_ENABLED
+            value: "true"
+
+  - it: passes an explicit false through
+    set:
+      auth.mcp.enabled: false
+    template: templates/deployment-api.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MCP_OAUTH_ENABLED
+            value: "false"

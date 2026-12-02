@@ -74,6 +74,8 @@ tests:
                 port:
                   number: 4173
 
+  # Prefix, not Exact: Traefik ranks routers by rule length, and
+  # Path(`/mcp`) is shorter than PathPrefix(`/`), so / won and /mcp hit web.
   - it: still routes the MCP paths to the API
     set:
       ingress.hosts:
@@ -86,7 +88,7 @@ tests:
           path: spec.rules[0].http.paths
           content:
             path: /mcp
-            pathType: Exact
+            pathType: Prefix
             backend:
               service:
                 name: test-release-shoehorn-api

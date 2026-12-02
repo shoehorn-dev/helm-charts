@@ -423,9 +423,13 @@
         },
         "mcp": {
           "type": "object",
-          "description": "MCP OAuth resource server. On by default; personal access tokens keep working either way.",
+          "description": "MCP OAuth resource server. Personal access tokens keep working either way.",
           "properties": {
-            "enabled": { "type": "boolean", "default": true },
+            "enabled": {
+              "description": "auto: on when it can be resolved, otherwise a warning and personal access tokens only. true: a resolution failure stops startup. false: off.",
+              "anyOf": [{ "type": "boolean" }, { "type": "string", "enum": ["auto"] }],
+              "default": "auto"
+            },
             "audience": {
               "type": "string",
               "description": "Expected audience for MCP bearer tokens. Empty auto-derives a per-provider default.",
