@@ -282,6 +282,7 @@ The chart creates a ClusterRole with read-only access:
 | API Group | Resources | Purpose |
 |---|---|---|
 | `apps` | deployments, statefulsets, daemonsets | Workload discovery |
+| `apps` | replicasets, controllerrevisions | Recent revisions of each workload, with their container config; removed with `agent.containerConfig.enabled=false` |
 | `batch` | cronjobs, jobs | Batch workloads |
 | `""` (core) | namespaces, nodes, pods, services, events | Core resources |
 | `networking.k8s.io` | ingresses, networkpolicies | Ingress and NetworkPolicy visibility |

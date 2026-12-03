@@ -1,0 +1,32 @@
+suite: upgrade from 0.7.1 with --reuse-values
+templates:
+  - templates/configmap.yaml
+  - templates/clusterrole.yaml
+release:
+  name: test-release
+  namespace: test-ns
+set:
+  shoehorn.apiURL: https://shoehorn.example.test
+  shoehorn.cluster.id: test-cluster
+  shoehorn.apiToken: test-token
+  # helm upgrade --reuse-values keeps the 0.7.1 release's values and adds no
+  # new chart defaults, so agent.containerConfig does not exist. QA 2026-12-03:
+  # the upgrade failed with a nil pointer on .Values.agent.containerConfig.enabled.
+  agent.containerConfig: null
+tests:
+  - it: renders, with container config on (the chart default)
+    template: templates/configmap.yaml
+    asserts:
+      - equal:
+          path: data.SHOEHORN_CONTAINER_CONFIG_ENABLED
+          value: "true"
+
+  - it: grants revision access, as with the default on
+    template: templates/clusterrole.yaml
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: ["apps"]
+            resources: ["replicasets", "controllerrevisions"]
+            verbs: ["get", "list", "watch"]
