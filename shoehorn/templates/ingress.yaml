@@ -65,8 +65,12 @@ spec:
                 port:
                   number: {{ dig "backend" "service" "port" (ternary 8080 4173 $isAPI) . }}
           {{- end }}
+          {{- /*
+            Prefix, not Exact: Traefik ranks routers by rule length, and
+            Path(`/mcp`) is shorter than the PathPrefix(`/`) web rule.
+          */}}
           - path: /mcp
-            pathType: Exact
+            pathType: Prefix
             backend:
               service:
                 name: {{ include "shoehorn.fullname" $ }}-api

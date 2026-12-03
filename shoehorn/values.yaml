@@ -25,6 +25,8 @@ global:
   tracing:
     enabled: false
     otlpEndpoint: ""        # e.g. "jaeger-collector.observability:4317"
+    # Share of requests traced, 0 to 1. Unset traces every request.
+    # sampleRate: 0.1
     # CA that signed the collector's TLS certificate. Outside development the
     # services only send traces over TLS: they verify the collector with this CA,
     # or with the mesh CA when global.mtls.enabled is true and this is unset.
@@ -222,16 +224,12 @@ api:
     requests: { cpu: 250m, memory: 512Mi }
     limits:   { cpu: 1000m, memory: 1Gi }
   env:
-    LOG_FORMAT: json
     HTTP_PORT: "8080"
     # GitHub repository discovery (uncomment to enable)
     # GITHUB_ORGANIZATIONS: "my-org"
     # GITHUB_REPOSITORIES: "my-org/repo1,my-org/repo2"
     # GITHUB_FORGE_ORGANIZATION: "my-org"
     # GITHUB_RATE_LIMIT_PER_HOUR: "1000"
-    # GITHUB_CONCURRENT_REPOS: "5"
-    # GITHUB_CACHE_TTL_MINUTES: "15"
-    # DEBUG_GITHUB_API: "false"
     # MCP_DOCS_RANKING_SCORE_THRESHOLD: "0.2"   # docs ranking cutoff, "0" disables
     # POD_EVENT_RETENTION_HOURS: "48"           # dead-pod event retention, clamped 2-168
     # Manifest mirror (preview, off by default). Registers the MCP k8s_object
@@ -370,9 +368,6 @@ forge:
   env:
     GRPC_PORT: "9087"
     HTTP_PORT: "8087"
-    # production: containers required, direct execution blocked.
-    # development: direct execution allowed (insecure; tests/dev only).
-    FORGE_ENVIRONMENT: "production"
   livenessProbe:
     httpGet: { path: /healthz, port: 8087 }
     initialDelaySeconds: 30
@@ -429,7 +424,6 @@ auth:
   entraId:
     tenantId: ""
     clientId: ""
-    authority: ""
     clientSecretRef:                # required when auth.provider is "entra-id"
       name: ""
       key: ""
@@ -493,18 +487,19 @@ auth:
   # an OIDC bearer token from your IdP. Personal access tokens keep working
   # either way, so turning this off never breaks an existing MCP setup.
   #
-  # On by default since the 2026-07-28 MCP spec became final. If the audience
-  # or the public MCP URL can't be resolved, the platform logs a warning and
-  # keeps serving personal access tokens only rather than failing to start.
-  # Setting this to true explicitly turns that warning into a startup error,
-  # which is what you want once you rely on OAuth.
+  # auto (the default) turns it on when the audience and the public MCP URL
+  # can be worked out. If they can't, the API logs a warning and keeps serving
+  # personal access tokens only, instead of failing to start. true makes that
+  # a startup error, which is what you want once you rely on OAuth. false
+  # turns it off.
   mcp:
-    enabled: true
-    # Expected audience for MCP bearer tokens. Empty auto-derives from the
+    enabled: auto
+    # Expected audience for MCP bearer tokens. Empty works it out from the
     # active provider: zitadel uses the project ID, entra-id accepts both
     # api://<client-id> and the bare client ID, okta on the default
-    # authorization server uses api://default. Set explicitly when fronting
-    # MCP with a dedicated Okta custom authorization server.
+    # authorization server uses api://default, and keycloak uses the MCP URL
+    # (add an Audience mapper in Keycloak that puts it in the token). Set it
+    # when fronting MCP with a dedicated Okta custom authorization server.
     audience: ""
     # OAuth application an admin registered in the IdP for MCP clients to
     # authenticate as. Required before the MCP setup page can offer company

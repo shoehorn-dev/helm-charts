@@ -200,6 +200,16 @@ agent:
   manifestMirror:
     enabled: true
 
+  # Container config: for each Deployment, StatefulSet and DaemonSet, the agent
+  # sends the image, command and args, probe settings and resources per
+  # container, so Shoehorn can show how a workload is configured in each
+  # cluster and what differs. Secret-looking values in command, args and probes
+  # are redacted before they leave the cluster. Env vars are sent by name, with
+  # a keyed fingerprint of the value (never the value) or the ConfigMap or
+  # Secret they come from. Set false to stop sending container config.
+  containerConfig:
+    enabled: true
+
   # Node and control-plane version collection for the Infrastructure CVE inventory.
   nodeInfo:
     enabled: true

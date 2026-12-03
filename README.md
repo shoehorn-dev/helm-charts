@@ -11,7 +11,7 @@ Helm charts for [Shoehorn](https://shoehorn.dev), the Intelligent Developer Plat
 | Chart | Description |
 |-------|-------------|
 | [shoehorn](./shoehorn) | Full platform deployment (api, web, worker, crawler, forge + datastores) |
-| [shoehorn-k8s-agent](./shoehorn-k8s-agent) | Kubernetes agent for workload discovery, GitOps, and eBPF network flows |
+| [shoehorn-k8s-agent](./shoehorn-k8s-agent) | Kubernetes agent for workload discovery and GitOps |
 
 ## Repository
 

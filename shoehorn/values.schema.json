@@ -40,6 +40,7 @@
           "properties": {
             "enabled": { "type": "boolean", "default": false },
             "otlpEndpoint": { "type": "string" },
+            "sampleRate": { "type": "number", "minimum": 0, "maximum": 1, "description": "Share of requests traced. Unset traces every request." },
             "caSecretRef": {
               "type": "object",
               "description": "Secret holding the PEM CA that signed the tracing collector's TLS certificate",
@@ -334,7 +335,7 @@
           "properties": {
             "tenantId": { "type": "string" },
             "clientId": { "type": "string" },
-            "authority": { "type": "string" },
+            "authority": { "type": "string", "description": "Not used. Accepted so older values files still validate." },
             "clientSecretRef": {
               "$ref": "#/$defs/secretKeyRef",
               "description": "OIDC client secret. Required when auth.provider is \"entra-id\"."
@@ -423,9 +424,13 @@
         },
         "mcp": {
           "type": "object",
-          "description": "MCP OAuth resource server. On by default; personal access tokens keep working either way.",
+          "description": "MCP OAuth resource server. Personal access tokens keep working either way.",
           "properties": {
-            "enabled": { "type": "boolean", "default": true },
+            "enabled": {
+              "description": "auto: on when it can be resolved, otherwise a warning and personal access tokens only. true: a resolution failure stops startup. false: off.",
+              "anyOf": [{ "type": "boolean" }, { "type": "string", "enum": ["auto"] }],
+              "default": "auto"
+            },
             "audience": {
               "type": "string",
               "description": "Expected audience for MCP bearer tokens. Empty auto-derives a per-provider default.",

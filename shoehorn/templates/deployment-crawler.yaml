@@ -110,6 +110,10 @@ spec:
         - name: OTEL_EXPORTER_OTLP_ENDPOINT
           value: {{ .Values.global.tracing.otlpEndpoint | quote }}
         {{- end }}
+        {{- if hasKey .Values.global.tracing "sampleRate" }}
+        - name: OTEL_TRACES_SAMPLER_ARG
+          value: {{ .Values.global.tracing.sampleRate | quote }}
+        {{- end }}
 
         # gRPC mTLS
         - name: GRPC_TLS_ENABLED
@@ -129,10 +133,6 @@ spec:
         {{- if .Values.auth.github.appId }}
         - name: GITHUB_APP_ID
           value: {{ include "shoehorn.publicId" (list .Values.auth.github.appId "auth.github.appId") | quote }}
-        {{- end }}
-        {{- if .Values.auth.github.installationId }}
-        - name: GITHUB_APP_INSTALLATION_ID
-          value: {{ include "shoehorn.publicId" (list .Values.auth.github.installationId "auth.github.installationId") | quote }}
         {{- end }}
         {{- if .Values.auth.github.installationId }}
         - name: GITHUB_INSTALLATION_ID

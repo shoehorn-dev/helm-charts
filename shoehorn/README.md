@@ -255,12 +255,12 @@ Without one of these set, no one can reach `/admin/directory/roles` to grant acc
 
 ### MCP (Model Context Protocol)
 
-`auth.mcp.enabled` is on by default: it lets MCP clients sign in to `/mcp` with an OIDC bearer token from your IdP, alongside personal access tokens, which keep working either way. If the audience or the public MCP URL can't be resolved, the platform logs a warning and falls back to personal access tokens only instead of refusing to start; set `auth.mcp.enabled` explicitly to turn that warning into a startup error once you depend on OAuth.
+MCP OAuth lets MCP clients sign in to `/mcp` with an OIDC bearer token from your IdP, alongside personal access tokens, which keep working either way. With `auth.mcp.enabled=auto` (the default), it turns on when the audience and the public MCP URL can be worked out. If they can't, the API logs a warning and falls back to personal access tokens only instead of refusing to start. Set it to `true` once you depend on OAuth: the warning becomes a startup error.
 
 | Parameter | Description | Default |
 |---|---|---|
-| `auth.mcp.enabled` | Turn the MCP OAuth resource server on/off | `true` |
-| `auth.mcp.audience` | Expected audience for MCP bearer tokens; empty auto-derives from the active provider | `""` |
+| `auth.mcp.enabled` | `auto`, `true` or `false` (see above) | `auto` |
+| `auth.mcp.audience` | Expected audience for MCP bearer tokens; empty works it out from the active provider (Keycloak: the MCP URL, which an Audience mapper must put in the token) | `""` |
 | `auth.mcp.clientId` | OAuth app an admin registered in the IdP for MCP clients to authenticate as. Required before the MCP setup page can offer company login: no supported IdP lets a client self-register | `""` |
 | `auth.mcp.callbackPort` | Loopback port the MCP client listens on for the sign-in redirect; must match the IdP's registered redirect URI, port included | `8080` |
 | `mcp.resourceUrl` | Canonical MCP endpoint advertised in the RFC 9728 Protected Resource Metadata document; empty derives `https://<global.domain>/mcp` | `""` |
