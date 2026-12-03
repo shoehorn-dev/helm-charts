@@ -222,25 +222,11 @@ imagePullSecrets:
 {{- end }}
 
 {{/*
-Return the proper image name
-*/}}
-{{- define "shoehorn.image" -}}
-{{- $registry := .Values.image.registry -}}
-{{- $repository := .Values.image.repository -}}
-{{/* User-supplied image.tag is used verbatim. Fallback to Chart.AppVersion
-     is prefixed with "v" to match the release workflow's tag format
-     (images are published as v0.5.22, not 0.5.22). */}}
-{{- $tag := .Values.image.tag | default (printf "v%s" .Chart.AppVersion) -}}
-{{- printf "%s/%s:%s" $registry $repository $tag -}}
-{{- end }}
-
-{{/*
 Return the proper component image name.
 
 Tag precedence:    component.image.tag > .Values.image.tag > Chart.AppVersion.
   The AppVersion fallback is prefixed with "v" to match the release workflow's
-  tag format (images are published as v0.6.0, not 0.6.0), matching
-  "shoehorn.image" above. It exists because the release workflow rewrites
+  tag format (images are published as v0.6.0, not 0.6.0). It exists because the release workflow rewrites
   Chart.yaml only: a hardcoded default in values.yaml goes stale the moment a
   release ships and silently installs an older platform than the chart claims.
 Registry handling:

@@ -1,0 +1,43 @@
+suite: removed RBAC sync settings
+templates:
+  - templates/deployment-api.yaml
+  # The API's checksum/config annotation hashes this ConfigMap.
+  - templates/configmap-backend.yaml
+release:
+  name: test-release
+  namespace: test-ns
+set:
+  image.tag: 0.0.0-test
+  global.domain: idp.acme.test
+  secret.defaultName: shoehorn-shared
+  auth.provider: keycloak
+  auth.audience: shoehorn
+  auth.keycloak.url: https://kc.acme.test
+  auth.keycloak.realm: acme
+  auth.keycloak.clientId: shoehorn
+  auth.keycloak.clientSecretRef.key: keycloak-client-secret
+tests:
+  # The rbac-sync Job ran a CLI command that no longer exists. Its settings
+  # are ignored, but a values file that still sets them must keep installing.
+  - it: installs with the old rbac.sync and rbac.tenants settings
+    template: templates/deployment-api.yaml
+    set:
+      rbac.sync.enabled: true
+      rbac.sync.mode: automatic
+      rbac.sync.lock.ttl: 90s
+      rbac.validation.strict: true
+      rbac.audit.enabled: true
+      rbac.tenants:
+        - slug: acme
+          name: Acme
+          version: "1"
+          oauthMappings:
+            keycloak:
+              enabled: true
+              mappings:
+                - oauthGroup: platform-admins
+                  role: tenant:admin
+      image.repository: shoehorned/shoehorn
+    asserts:
+      - isKind:
+          of: Deployment
