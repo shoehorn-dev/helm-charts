@@ -1,0 +1,73 @@
+suite: no env the services do not read
+templates:
+  - templates/deployment-api.yaml
+  - templates/deployment-crawler.yaml
+  - templates/deployment-forge.yaml
+  - templates/deployment-worker.yaml
+  # The API's checksum/config annotation hashes this ConfigMap.
+  - templates/configmap-backend.yaml
+release:
+  name: test-release
+  namespace: test-ns
+set:
+  image.tag: 0.0.0-test
+  global.domain: idp.acme.test
+  secret.defaultName: shoehorn-shared
+  # Keycloak: the install that hit the crash (evaluator report 2026-12-02).
+  auth.provider: keycloak
+  auth.audience: shoehorn-web
+  auth.keycloak.url: https://keycloak.example.com
+  auth.keycloak.realm: shoehorn
+  auth.keycloak.clientId: shoehorn-web
+  auth.keycloak.clientSecretRef.key: keycloak_client_secret
+tests:
+  - it: sets no env var the backend services ignore
+    set:
+      auth.github.appId: "123456"
+      auth.github.installationId: "789012"
+    templates:
+      - templates/deployment-api.yaml
+      - templates/deployment-crawler.yaml
+      - templates/deployment-forge.yaml
+      - templates/deployment-worker.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CERBOS_ENABLED
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ENTRA_AUTHORITY
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: FORGE_ENVIRONMENT
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GITHUB_APP_INSTALLATION_ID
+          any: true
+
+  - it: puts no ignored key in the backend ConfigMap
+    template: templates/configmap-backend.yaml
+    set:
+      api.env.DEBUG_GITHUB_API: "true"
+    asserts:
+      - notExists:
+          path: data.LOG_FORMAT
+      - notExists:
+          path: data.VALKEY_HOST
+      - notExists:
+          path: data.VALKEY_PORT
+      - notExists:
+          path: data.KAFKA_BROKERS
+      - notExists:
+          path: data.WORKER_GRPC_ADDR
+      - notExists:
+          path: data.ENABLE_METRICS
+      - notExists:
+          path: data.DEBUG_GITHUB_API

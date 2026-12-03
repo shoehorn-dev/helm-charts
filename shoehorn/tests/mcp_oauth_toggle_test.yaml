@@ -51,3 +51,13 @@ tests:
           content:
             name: MCP_OAUTH_ENABLED
             value: "false"
+
+  # Only auto, true and false mean anything; "on" or "yes" would reach the API
+  # as an unknown value. The schema refuses them at install time.
+  - it: refuses a string other than auto
+    set:
+      auth.mcp.enabled: "on"
+    template: templates/deployment-api.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "auth/mcp/enabled"

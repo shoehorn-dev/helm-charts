@@ -8,7 +8,6 @@ metadata:
     app.kubernetes.io/component: backend
 data:
   ENVIRONMENT: "production"
-  LOG_FORMAT: "json"
 
   DOMAIN: {{ .Values.global.domain | quote }}
   {{- if .Values.global.trustedProxies }}
@@ -29,10 +28,6 @@ data:
   DB_CONN_MAX_LIFETIME: {{ .Values.postgresql.pool.maxLifetime | default "5m" | quote }}
   DB_CONN_MAX_IDLE_TIME: {{ .Values.postgresql.pool.maxIdleTime | default "90s" | quote }}
 
-  # Valkey
-  VALKEY_HOST: {{ include "shoehorn.valkey.host" . }}
-  VALKEY_PORT: {{ include "shoehorn.valkey.port" . | quote }}
-
   # Meilisearch
   MEILISEARCH_HOST: {{ include "shoehorn.meilisearch.host" . }}
   MEILISEARCH_PORT: {{ include "shoehorn.meilisearch.port" . | quote }}
@@ -43,11 +38,9 @@ data:
   {{- end }}
 
   # Redpanda
-  KAFKA_BROKERS: {{ include "shoehorn.redpanda.brokers" . }}
   REDPANDA_BROKERS: {{ include "shoehorn.redpanda.brokers" . }}
 
   # gRPC service discovery
-  WORKER_GRPC_ADDR: {{ include "shoehorn.worker.grpc" . }}
   CRAWLER_GRPC_ADDR: {{ include "shoehorn.crawler.grpc" . }}
   FORGE_GRPC_ADDR: {{ include "shoehorn.forge.grpc" . }}
 
@@ -58,7 +51,6 @@ data:
   CSRF_ENABLED: {{ .Values.auth.csrf.enabled | quote }}
 
   TELEMETRY_ENABLED: "true"
-  ENABLE_METRICS: "true"
   METRICS_PORT: "9090"
 
   {{- if has "database" (.Values.auth.orgdata.providers | default list) }}
@@ -77,15 +69,6 @@ data:
   {{- end }}
   {{- if .Values.api.env.GITHUB_RATE_LIMIT_PER_HOUR }}
   GITHUB_RATE_LIMIT_PER_HOUR: {{ .Values.api.env.GITHUB_RATE_LIMIT_PER_HOUR | quote }}
-  {{- end }}
-  {{- if .Values.api.env.GITHUB_CONCURRENT_REPOS }}
-  GITHUB_CONCURRENT_REPOS: {{ .Values.api.env.GITHUB_CONCURRENT_REPOS | quote }}
-  {{- end }}
-  {{- if .Values.api.env.GITHUB_CACHE_TTL_MINUTES }}
-  GITHUB_CACHE_TTL_MINUTES: {{ .Values.api.env.GITHUB_CACHE_TTL_MINUTES | quote }}
-  {{- end }}
-  {{- if .Values.api.env.DEBUG_GITHUB_API }}
-  DEBUG_GITHUB_API: {{ .Values.api.env.DEBUG_GITHUB_API | quote }}
   {{- end }}
 
   # RBAC audit log retention (worker's scheduler-gated retention job)

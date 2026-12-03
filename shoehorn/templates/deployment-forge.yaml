@@ -66,14 +66,6 @@ spec:
           value: {{ .Values.forge.env.HTTP_PORT | quote }}
         - name: GRPC_PORT
           value: {{ .Values.forge.env.GRPC_PORT | quote }}
-        # FORGE_ENVIRONMENT=production blocks direct shell execution (containers required).
-        {{- if .Values.forge.env.FORGE_ENVIRONMENT }}
-        - name: FORGE_ENVIRONMENT
-          value: {{ .Values.forge.env.FORGE_ENVIRONMENT | quote }}
-        {{- else }}
-        - name: FORGE_ENVIRONMENT
-          value: "production"
-        {{- end }}
 
         # Database. DB_PASSWORD must come before DATABASE_URL so $(DB_PASSWORD) expands.
         {{- include "shoehorn.secretRef" (dict "env" "DB_PASSWORD" "ref" .Values.postgresql.passwordSecretRef "root" .) | nindent 8 }}
@@ -166,10 +158,6 @@ spec:
         - name: ENTRA_CLIENT_ID
           value: {{ .Values.auth.entraId.clientId | quote }}
         {{- include "shoehorn.secretRef" (dict "env" "ENTRA_CLIENT_SECRET" "ref" .Values.auth.entraId.clientSecretRef "root" .) | nindent 8 }}
-        {{- if .Values.auth.entraId.authority }}
-        - name: ENTRA_AUTHORITY
-          value: {{ .Values.auth.entraId.authority | quote }}
-        {{- end }}
         {{- end }}
 
         {{- if eq .Values.auth.provider "keycloak" }}
@@ -184,8 +172,6 @@ spec:
         {{- end }}
 
         # Cerbos Authorization
-        - name: CERBOS_ENABLED
-          value: "true"
         - name: CERBOS_URL
           value: "{{ include "shoehorn.fullname" . }}-cerbos:3593"
         - name: CERBOS_TLS_ENABLED
@@ -197,6 +183,10 @@ spec:
         {{- if .Values.global.tracing.otlpEndpoint }}
         - name: OTEL_EXPORTER_OTLP_ENDPOINT
           value: {{ .Values.global.tracing.otlpEndpoint | quote }}
+        {{- end }}
+        {{- if hasKey .Values.global.tracing "sampleRate" }}
+        - name: OTEL_TRACES_SAMPLER_ARG
+          value: {{ .Values.global.tracing.sampleRate | quote }}
         {{- end }}
 
         # gRPC mTLS

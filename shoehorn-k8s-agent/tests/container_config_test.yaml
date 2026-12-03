@@ -24,3 +24,12 @@ tests:
       - equal:
           path: data.SHOEHORN_CONTAINER_CONFIG_ENABLED
           value: "false"
+
+  # A quoted "false" is a non-empty string: it would render "false" here but
+  # read as true anywhere the chart tests it. The schema refuses it.
+  - it: refuses a string where containerConfig.enabled takes a boolean
+    set:
+      agent.containerConfig.enabled: "false"
+    asserts:
+      - failedTemplate:
+          errorPattern: "/agent/containerConfig/enabled': got string, want boolean"

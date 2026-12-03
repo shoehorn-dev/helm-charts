@@ -1,0 +1,65 @@
+suite: tracing sample rate
+templates:
+  - templates/deployment-api.yaml
+  - templates/deployment-crawler.yaml
+  - templates/deployment-forge.yaml
+  - templates/deployment-worker.yaml
+  # The API's checksum/config annotation hashes this ConfigMap.
+  - templates/configmap-backend.yaml
+release:
+  name: test-release
+  namespace: test-ns
+set:
+  image.tag: 0.0.0-test
+  global.domain: idp.acme.test
+  secret.defaultName: shoehorn-shared
+  # Keycloak: the install that hit the crash (evaluator report 2026-12-02).
+  auth.provider: keycloak
+  auth.audience: shoehorn-web
+  auth.keycloak.url: https://keycloak.example.com
+  auth.keycloak.realm: shoehorn
+  auth.keycloak.clientId: shoehorn-web
+  auth.keycloak.clientSecretRef.key: keycloak_client_secret
+tests:
+  - it: leaves the rate to the services when unset
+    template: templates/deployment-api.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_TRACES_SAMPLER_ARG
+          any: true
+
+  - it: passes a set rate to every backend service
+    set:
+      global.tracing.sampleRate: 0.1
+    templates:
+      - templates/deployment-api.yaml
+      - templates/deployment-crawler.yaml
+      - templates/deployment-forge.yaml
+      - templates/deployment-worker.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_TRACES_SAMPLER_ARG
+            value: "0.1"
+
+  - it: passes zero through
+    template: templates/deployment-api.yaml
+    set:
+      global.tracing.sampleRate: 0
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_TRACES_SAMPLER_ARG
+            value: "0"
+
+  - it: refuses a rate above 1
+    template: templates/deployment-api.yaml
+    set:
+      global.tracing.sampleRate: 2
+    asserts:
+      - failedTemplate:
+          errorPattern: "sampleRate"
