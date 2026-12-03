@@ -214,6 +214,7 @@ GitOps watching is independent of workload watching. Enable one without changing
 | `agent.metrics.sampleInterval` | `5m` |
 | `agent.metrics.windowHours` | `168` (7 days) |
 | `agent.nodeInfo.enabled` | `true`. Per-node version facts and the control-plane version for the Infrastructure CVE inventory |
+| `agent.containerConfig.enabled` | `true`. Each workload's image, command and args, probes, resources and env var names, for drift and diagnosis. Env values are never sent; secret-looking values in command, args and probes are redacted. Set `false` if containers take secrets on the command line |
 | `terminationGracePeriodSeconds` | `45` (the agent pushes its last batch for up to 25s, then releases its lease) |
 
 ## Common scenarios
@@ -315,7 +316,7 @@ helm rollback shoehorn-k8s-agent 1 -n shoehorn
 
 - **Discovery is on by default.** `agent.connected.enabled` and `agent.helm.enabled` now default to `true`. If you never set them, the upgrade gives the agent `list` on Secrets (cluster-wide in the default scope mode) and read access to ServiceAccounts, ConfigMaps, PVCs and RBAC objects. To keep the previous RBAC, set both to `false` (see [Connected-resource and Helm release discovery](#connected-resource-and-helm-release-discovery-broader-rbac)).
 - **`--reuse-values` keeps the old defaults.** Helm's `--reuse-values` reuses the previous chart version's defaults, so discovery stays off after such an upgrade. A plain `helm upgrade -f your-values.yaml`, or `--reset-then-reuse-values`, applies the new defaults.
-- **Booleans must be booleans.** `agent.connected.enabled`, `agent.helm.enabled`, `agent.manifestMirror.enabled` and `agent.nodeInfo.enabled` reject quoted values such as `"false"`, and the four blocks reject unknown keys, so a misspelt opt-out fails the install instead of being ignored.
+- **Booleans must be booleans.** `agent.connected.enabled`, `agent.helm.enabled`, `agent.manifestMirror.enabled`, `agent.nodeInfo.enabled` and `agent.containerConfig.enabled` reject quoted values such as `"false"`, and the five blocks reject unknown keys, so a misspelt opt-out fails the install instead of being ignored.
 - **`agent.helm.interval`** must be 30s to 3600s, 1m to 60m, or 1h, in a single unit; the agent refused anything else at startup.
 - **Every config change restarts the agent.** Some values (cluster provider, region and environment, the channel sizes, `resyncPeriod`, `rateLimit`, `rateBurst`, `fullSyncMaxWait`, `connected`, `manifestMirror`, `nodeInfo`) used to update the ConfigMap without a restart. They now restart the agent, as the rest did.
 

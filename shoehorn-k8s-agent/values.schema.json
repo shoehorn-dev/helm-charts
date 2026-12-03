@@ -320,6 +320,19 @@
             }
           }
         },
+        "containerConfig": {
+          "type": "object",
+          "description": "Per-container config (image, scrubbed command and args, probes, resources, env var names with a fingerprint or a source, never values) for drift and diagnosis",
+          "additionalProperties": false,
+          "required": ["enabled"],
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Send container config. On by default.",
+              "default": true
+            }
+          }
+        },
         "manifestMirror": {
           "type": "object",
           "description": "Sanitized mirror of ArgoCD Application manifests to the platform",
