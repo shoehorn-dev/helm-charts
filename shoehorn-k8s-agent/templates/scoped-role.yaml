@@ -25,7 +25,7 @@ rules:
       - get
       - list
       - watch
-{{- if $root.Values.agent.containerConfig.enabled }}
+{{- if eq (include "shoehorn-agent.containerConfigEnabled" $root) "true" }}
 
   # Recent revisions with their container config (agent.containerConfig):
   # each Deployment's ReplicaSets, each StatefulSet's and DaemonSet's

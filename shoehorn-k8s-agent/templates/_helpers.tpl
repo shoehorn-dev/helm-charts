@@ -178,7 +178,7 @@ SHOEHORN_CONNECTED_ENABLED: {{ .Values.agent.connected.enabled | quote }}
 SHOEHORN_MANIFEST_MIRROR_ENABLED: {{ .Values.agent.manifestMirror.enabled | quote }}
 {{- /* Always rendered: the agent's own default is on, so omitting the key
        would not turn container config collection off. */}}
-SHOEHORN_CONTAINER_CONFIG_ENABLED: {{ .Values.agent.containerConfig.enabled | quote }}
+SHOEHORN_CONTAINER_CONFIG_ENABLED: {{ include "shoehorn-agent.containerConfigEnabled" . | quote }}
 {{- /* Always rendered: the agent's own default is on, so omitting the key
        would not turn node/control-plane version collection off. */}}
 SHOEHORN_NODE_INFO_ENABLED: {{ .Values.agent.nodeInfo.enabled | quote }}
@@ -284,3 +284,12 @@ would be refused on every scan. The agent refuses it at startup too.
 {{- end -}}
 {{- end -}}
 
+
+{{/*
+agent.containerConfig.enabled, "true" or "false". Read with dig and a default
+of true (the chart default): helm upgrade --reuse-values from a 0.7.1 release
+adds no new chart defaults, so agent.containerConfig may not exist.
+*/}}
+{{- define "shoehorn-agent.containerConfigEnabled" -}}
+{{- dig "containerConfig" "enabled" true .Values.agent -}}
+{{- end }}
