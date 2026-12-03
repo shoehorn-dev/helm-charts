@@ -1,0 +1,74 @@
+suite: revisions RBAC
+templates:
+  - templates/clusterrole.yaml
+  - templates/scoped-role.yaml
+release:
+  name: test-release
+  namespace: test-ns
+set:
+  shoehorn.apiURL: https://shoehorn.example.test
+  shoehorn.cluster.id: test-cluster
+  shoehorn.apiToken: test-token
+tests:
+  # Revisions are container config over time: each workload's ReplicaSets or
+  # ControllerRevisions. They follow agent.containerConfig.enabled.
+  - it: lets the agent read revisions in cluster mode
+    template: templates/clusterrole.yaml
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: ["apps"]
+            resources: ["replicasets", "controllerrevisions"]
+            verbs: ["get", "list", "watch"]
+
+  - it: grants no revision access with container config off
+    template: templates/clusterrole.yaml
+    set:
+      agent.containerConfig.enabled: false
+    asserts:
+      - notContains:
+          path: rules
+          content:
+            apiGroups: ["apps"]
+            resources: ["replicasets", "controllerrevisions"]
+            verbs: ["get", "list", "watch"]
+        documentIndex: 0
+
+  - it: lets the agent read revisions in each scoped namespace
+    template: templates/scoped-role.yaml
+    set:
+      agent.kubernetes.scopeMode: namespaces
+      agent.kubernetes.namespaces: [team-a, team-b]
+    # In helm-unittest's order, document 0 is team-a's Role, 1 its
+    # RoleBinding, 2 team-b's Role.
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: ["apps"]
+            resources: ["replicasets", "controllerrevisions"]
+            verbs: ["get", "list", "watch"]
+        documentIndex: 0
+      - contains:
+          path: rules
+          content:
+            apiGroups: ["apps"]
+            resources: ["replicasets", "controllerrevisions"]
+            verbs: ["get", "list", "watch"]
+        documentIndex: 2
+
+  - it: grants no revision access in scoped mode with container config off
+    template: templates/scoped-role.yaml
+    set:
+      agent.kubernetes.scopeMode: namespaces
+      agent.kubernetes.namespaces: [team-a]
+      agent.containerConfig.enabled: false
+    asserts:
+      - notContains:
+          path: rules
+          content:
+            apiGroups: ["apps"]
+            resources: ["replicasets", "controllerrevisions"]
+            verbs: ["get", "list", "watch"]
+        documentIndex: 0

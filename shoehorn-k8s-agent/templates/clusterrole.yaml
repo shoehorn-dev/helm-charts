@@ -18,6 +18,15 @@ rules:
       - get
       - list
       - watch
+{{- if .Values.agent.containerConfig.enabled }}
+
+  # Recent revisions with their container config (agent.containerConfig):
+  # each Deployment's ReplicaSets, each StatefulSet's and DaemonSet's
+  # ControllerRevisions.
+  - apiGroups: ["apps"]
+    resources: ["replicasets", "controllerrevisions"]
+    verbs: ["get", "list", "watch"]
+{{- end }}
 
   # Read-only access to batch resources
   - apiGroups: ["batch"]
