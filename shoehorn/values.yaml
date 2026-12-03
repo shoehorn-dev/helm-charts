@@ -77,12 +77,10 @@ certManager:
 #             segment contains `.` or `:`, e.g. `ghcr.io/foo/bar`). Set to ""
 #             to drop the prefix and rely on the runtime's default registry.
 #             Override this one key to point the whole stack at a mirror.
-# repository: Used only by the rbac-sync Job (the `shoehorn` CLI image).
-#             Per-service blocks set their own repository.
+# repository: Not used; each service block sets its own repository.
 # tag:        Fallback when a per-service `image.tag` is empty.
 image:
   registry: docker.io
-  repository: shoehorned/shoehorn
   pullPolicy: IfNotPresent
   # Empty means "the app version of this chart": Chart.yaml's appVersion,
   # prefixed with "v". Leave it empty unless you are pinning a specific build:
@@ -870,8 +868,9 @@ monitoring:
 
 # RBAC.
 # Role assignment uses runtime env vars: TENANT_ADMIN_USER, TENANT_ADMIN_GROUP.
+# Map IdP groups to roles in the UI (Admin, RBAC, Group Mappings), the API or
+# Terraform (shoehorn_group_role_mapping).
 rbac:
-  enabled: true
   # Bootstrap admin gets tenant:admin on first login when no roles exist in DB.
   # Keep user set: it is how this admin gets back into their account after
   # an identity provider switch, and nothing from the old provider is removed
@@ -881,19 +880,3 @@ rbac:
     tenantAdmin:
       user: ""        # email (single)
       group: ""       # IdP group name (single)
-  sync:
-    enabled: false
-    mode: "manual"
-    lock:
-      ttl: "90s"
-      retries: 3
-    healthCheck:
-      maxRetries: 10
-  validation:
-    strict: true
-    database: true
-  audit:
-    enabled: true
-    logLevel: "info"
-  # OAuth group mappings per tenant (used by sync job)
-  tenants: []

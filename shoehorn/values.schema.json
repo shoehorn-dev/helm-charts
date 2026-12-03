@@ -100,7 +100,7 @@
       "description": "Global image configuration",
       "properties": {
         "registry": { "type": "string", "default": "docker.io" },
-        "repository": { "type": "string" },
+        "repository": { "type": "string", "description": "Not used. Accepted so older values files still validate." },
         "tag": { "type": "string" },
         "pullPolicy": {
           "type": "string",
@@ -537,9 +537,9 @@
     },
     "rbac": {
       "type": "object",
-      "description": "Role-Based Access Control configuration",
+      "description": "Role-Based Access Control configuration. enabled, sync, validation, audit and tenants are no longer used; they are accepted so older values files still validate.",
       "properties": {
-        "enabled": { "type": "boolean", "default": true },
+        "enabled": { "type": "boolean" },
         "roleAssignment": {
           "type": "object",
           "properties": {
