@@ -139,6 +139,7 @@ agent:
     # Legacy explicit override. Leave "" and use <tool>.enabled instead.
     tool: ""
     watchAllNamespaces: false
+    # How often the agent sends GitOps changes to Shoehorn.
     commandPollInterval: 30s
     argocd:
       enabled: false        # <-- the one knob to turn on ArgoCD
