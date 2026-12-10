@@ -230,9 +230,6 @@ Secret data for checksum calculation (only when chart manages the secret).
 {{- define "shoehorn-agent.secret" -}}
 {{- if not .Values.shoehorn.existingSecret -}}
 api-token: {{ .Values.shoehorn.apiToken | required "shoehorn.apiToken is required (or set shoehorn.existingSecret)" | quote }}
-{{- if and (eq (include "shoehorn-agent.gitopsTool" .) "argocd") .Values.agent.gitops.argocd.token }}
-argocd-token: {{ .Values.agent.gitops.argocd.token | quote }}
-{{- end }}
 {{- end -}}
 {{- end }}
 
@@ -266,8 +263,8 @@ Validate GitOps config. Call once from a template that always renders
 {{- if and $g.tool (not (has $g.tool (list "argocd" "fluxcd"))) -}}
 {{- fail (printf "agent.gitops.tool must be \"argocd\", \"fluxcd\", or \"\" (got %q)" $g.tool) -}}
 {{- end -}}
-{{- if and (or $g.argocd.serverURL $g.argocd.token) (ne $tool "argocd") -}}
-{{- fail "agent.gitops.argocd.serverURL/token are set but ArgoCD is not enabled — set agent.gitops.argocd.enabled=true (these creds are optional and only power the UI Sync/Refresh actions)" -}}
+{{- if and $g.argocd.serverURL (ne $tool "argocd") -}}
+{{- fail "agent.gitops.argocd.serverURL is set but ArgoCD is not enabled. Set agent.gitops.argocd.enabled=true, or leave serverURL empty" -}}
 {{- end -}}
 {{- end -}}
 

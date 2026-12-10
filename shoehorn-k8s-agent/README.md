@@ -183,15 +183,14 @@ Without leader election, multiple replicas would emit duplicate events.
 | `agent.gitops.tool` | Legacy override: `argocd`, `fluxcd`, or `""`. Still works and renders byte-identically to the flags above. Non-empty, it takes precedence over `argocd.enabled`/`fluxcd.enabled`; leave it `""` and use those instead | `""` |
 | `agent.gitops.watchAllNamespaces` | `false` = scoped Role on the tool's namespace; `true` = ClusterRole | `false` |
 | `agent.gitops.argocd.namespace` | | `argocd` |
-| `agent.gitops.argocd.serverURL` | Optional; only powers the Sync/Refresh buttons and deep-link in the Shoehorn UI | `""` |
-| `agent.gitops.argocd.token` | Optional ArgoCD API token for Sync/Refresh (pass via `--set`, never check in); stored as a Secret | `""` |
+| `agent.gitops.argocd.serverURL` | Optional; only adds an "open in Argo CD" link in the Shoehorn UI | `""` |
 | `agent.gitops.fluxcd.namespace` | | `flux-system` |
 | `agent.gitops.commandPollInterval` | How often to poll Shoehorn for pending commands | `30s` |
 | `agent.manifestMirror.enabled` | Send sanitized ArgoCD Application manifests to Shoehorn for MCP. Secrets, env values and credential-bearing fields are stripped in the cluster first. Needs `agent.gitops.argocd.enabled` (reuses its watch, no extra RBAC). Nothing is stored until the platform sets `MANIFEST_MIRROR_ENABLED`. Set `false` to stop sending | `true` |
 
-The render fails fast on a bad combination: enabling both `argocd.enabled` and `fluxcd.enabled`, an `agent.gitops.tool` outside `argocd`/`fluxcd`/`""`, or setting `argocd.serverURL`/`argocd.token` while ArgoCD isn't the effective tool.
+The render fails fast on a bad combination: enabling both `argocd.enabled` and `fluxcd.enabled`, an `agent.gitops.tool` outside `argocd`/`fluxcd`/`""`, or setting `argocd.serverURL` while ArgoCD isn't the effective tool.
 
-GitOps watching is independent of workload watching. Enable one without changing the other. FluxCD doesn't need a token (the agent watches `Kustomization` and `HelmRelease` CRDs directly).
+GitOps watching is independent of workload watching. Enable one without changing the other. Neither tool needs a token: the agent watches the Argo CD and Flux custom resources directly.
 
 ### Resources and image
 
@@ -248,22 +247,12 @@ metadata:
 
 ### ArgoCD with cluster-wide watch
 
-Generate a token first:
-
-```bash
-argocd login <argocd-server>
-argocd account generate-token --account <account>
-```
-
-Then install:
-
 ```bash
 helm install shoehorn-k8s-agent oci://ghcr.io/shoehorn-dev/helm-charts/shoehorn-k8s-agent \
   -f examples/values-production.yaml \
   --set shoehorn.apiToken=sha_... \
   --set agent.gitops.argocd.enabled=true \
   --set agent.gitops.argocd.serverURL=https://argocd.example.com \
-  --set agent.gitops.argocd.token=<argocd-token> \
   --set agent.gitops.watchAllNamespaces=true
 ```
 

@@ -14,8 +14,7 @@
 {{- $tool := include "shoehorn-agent.gitopsTool" . }}
 {{- if $tool }}
  ▸ GitOps     {{ $tool }} (watchAllNamespaces={{ .Values.agent.gitops.watchAllNamespaces }})
-              Drift will appear in Operations once apps sync. For UI Sync/Refresh, also set
-              agent.gitops.argocd.serverURL + token.
+              Drift will appear in Operations once apps sync.
 {{- end }}
 {{- $discovery := list }}
 {{- if .Values.agent.connected.enabled }}{{ $discovery = append $discovery "connected resources" }}{{ end }}

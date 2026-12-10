@@ -53,13 +53,6 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
-            {{- if and (eq (include "shoehorn-agent.gitopsTool" .) "argocd") (or .Values.agent.gitops.argocd.token (and .Values.shoehorn.existingSecret (hasKey .Values.shoehorn.secretMappings "SHOEHORN_GITOPS_ARGOCD_TOKEN"))) }}
-            - name: SHOEHORN_GITOPS_ARGOCD_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "shoehorn-agent.secretName" . }}
-                  key: {{ include "shoehorn-agent.secretKey" (dict "env" "SHOEHORN_GITOPS_ARGOCD_TOKEN" "default" "argocd-token" "root" .) }}
-            {{- end }}
           {{- with .Values.agent.livenessProbe }}
           livenessProbe:
             {{- toYaml . | nindent 12 }}
