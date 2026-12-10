@@ -852,15 +852,6 @@ podDisruptionBudget:
   enabled: true
   minAvailable: 1
 
-monitoring:
-  enabled: true
-  serviceMonitor:
-    enabled: true
-    interval: 30s
-    scrapeTimeout: 10s
-  prometheusRule:
-    enabled: true
-
 # RBAC.
 # Role assignment uses runtime env vars: TENANT_ADMIN_USER, TENANT_ADMIN_GROUP.
 # Map IdP groups to roles in the UI (Admin, RBAC, Group Mappings), the API or
