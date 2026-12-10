@@ -389,15 +389,6 @@
             }
           }
         },
-        "argocd": {
-          "type": "object",
-          "properties": {
-            "tokenSecretRef": {
-              "$ref": "#/$defs/secretKeyRef",
-              "description": "ArgoCD API token used for direct sync/refresh calls. Optional."
-            }
-          }
-        },
         "session": {
           "type": "object",
           "properties": {
@@ -733,26 +724,6 @@
           "properties": {
             "enabled": { "type": "boolean", "default": true },
             "retentionPeriod": { "type": "string", "default": "168h" }
-          }
-        }
-      }
-    },
-    "monitoring": {
-      "type": "object",
-      "properties": {
-        "enabled": { "type": "boolean", "default": false },
-        "serviceMonitor": {
-          "type": "object",
-          "properties": {
-            "enabled": { "type": "boolean", "default": false },
-            "interval": { "type": "string", "default": "30s" },
-            "scrapeTimeout": { "type": "string", "default": "10s" }
-          }
-        },
-        "prometheusRule": {
-          "type": "object",
-          "properties": {
-            "enabled": { "type": "boolean", "default": false }
           }
         }
       }

@@ -25,6 +25,8 @@ tests:
     set:
       auth.github.appId: "123456"
       auth.github.installationId: "789012"
+      # Left over from the removed UI Sync/Refresh: the API never read it.
+      auth.argocd.tokenSecretRef.key: argocd_token
     templates:
       - templates/deployment-api.yaml
       - templates/deployment-crawler.yaml
@@ -50,6 +52,11 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: GITHUB_APP_INSTALLATION_ID
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ARGOCD_TOKEN
           any: true
 
   - it: puts no ignored key in the backend ConfigMap

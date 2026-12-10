@@ -289,9 +289,6 @@ spec:
           value: /var/secrets/github-forge/private-key
         {{- end }}
 
-        # ArgoCD
-        {{- include "shoehorn.secretRef" (dict "env" "ARGOCD_TOKEN" "ref" .Values.auth.argocd.tokenSecretRef "root" . "optional" true) | nindent 8 }}
-
         # JWT
         {{- include "shoehorn.secretRef" (dict "env" "JWT_SECRET" "ref" .Values.auth.session.jwtSecretRef "root" .) | nindent 8 }}
 
