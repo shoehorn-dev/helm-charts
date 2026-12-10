@@ -247,12 +247,8 @@
                 },
                 "serverURL": {
                   "type": "string",
-                  "description": "ArgoCD API server URL. Optional — only powers Sync/Refresh buttons and deep-link in the Shoehorn UI.",
+                  "description": "ArgoCD server URL. Optional. Only adds an \"open in Argo CD\" link in the Shoehorn UI.",
                   "examples": ["https://argocd.example.com"]
-                },
-                "token": {
-                  "type": "string",
-                  "description": "ArgoCD API token for sync commands. Optional — stored as a Kubernetes Secret. Generate with: argocd account generate-token"
                 }
               }
             },

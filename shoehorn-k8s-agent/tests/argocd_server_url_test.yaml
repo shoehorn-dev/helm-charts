@@ -1,0 +1,52 @@
+suite: argocd server url
+templates:
+  - templates/configmap.yaml
+  - templates/deployment.yaml
+  - templates/secret.yaml
+release:
+  name: test-release
+  namespace: test-ns
+set:
+  shoehorn.apiURL: https://shoehorn.example.test
+  shoehorn.cluster.id: test-cluster
+  shoehorn.apiToken: test-token
+  agent.gitops.argocd.enabled: true
+tests:
+  - it: passes the server URL to the agent
+    template: templates/configmap.yaml
+    set:
+      agent.gitops.argocd.serverURL: https://argocd.example.test
+    asserts:
+      - equal:
+          path: data.SHOEHORN_GITOPS_ARGOCD_SERVER_URL
+          value: https://argocd.example.test
+
+  # The token only drove UI Sync/Refresh, which Shoehorn no longer offers.
+  # An install that still sets it must render without it.
+  - it: ignores a leftover token in the deployment
+    template: templates/deployment.yaml
+    set:
+      agent.gitops.argocd.token: leftover
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SHOEHORN_GITOPS_ARGOCD_TOKEN
+          any: true
+
+  - it: ignores a leftover token in the secret
+    template: templates/secret.yaml
+    set:
+      agent.gitops.argocd.token: leftover
+    asserts:
+      - notExists:
+          path: stringData.argocd-token
+
+  - it: fails when the server URL is set without Argo CD
+    template: templates/configmap.yaml
+    set:
+      agent.gitops.argocd.enabled: false
+      agent.gitops.argocd.serverURL: https://argocd.example.test
+    asserts:
+      - failedTemplate:
+          errorPattern: serverURL is set but ArgoCD is not enabled

@@ -17,7 +17,6 @@ shoehorn:
   # Maps env var names to keys in your secret. Defaults:
   secretMappings:
     SHOEHORN_API_TOKEN: api-token
-    # SHOEHORN_GITOPS_ARGOCD_TOKEN: argocd-token
 
   # Cluster configuration
   cluster:
@@ -134,8 +133,8 @@ agent:
     windowHours: 168
 
   # GitOps integration. Enable ONE tool. Drift detection needs only `enabled`
-  # plus in-cluster RBAC (granted automatically); the ArgoCD serverURL/token are
-  # OPTIONAL and only power the Sync/Refresh buttons + deep-link in the Shoehorn UI.
+  # plus in-cluster RBAC (granted automatically). The ArgoCD serverURL is
+  # OPTIONAL and only adds an "open in Argo CD" link in the Shoehorn UI.
   gitops:
     # Legacy explicit override. Leave "" and use <tool>.enabled instead.
     tool: ""
@@ -144,8 +143,7 @@ agent:
     argocd:
       enabled: false        # <-- the one knob to turn on ArgoCD
       namespace: argocd
-      serverURL: ""         # optional (UI Sync/Refresh + deep-link only)
-      token: ""             # optional (UI Sync/Refresh only); stored as a Secret
+      serverURL: ""         # optional ("open in Argo CD" link only)
     fluxcd:
       enabled: false        # <-- the one knob to turn on Flux
       namespace: flux-system
