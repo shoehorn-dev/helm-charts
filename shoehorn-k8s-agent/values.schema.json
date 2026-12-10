@@ -271,9 +271,9 @@
             },
             "commandPollInterval": {
               "type": "string",
-              "description": "How often the agent polls for pending GitOps commands from the UI",
+              "description": "How often the agent sends GitOps changes to Shoehorn",
               "pattern": "^[0-9]+(s|m)$",
-              "default": "10s",
+              "default": "30s",
               "examples": ["10s", "30s"]
             }
           }

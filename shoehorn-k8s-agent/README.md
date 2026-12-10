@@ -185,7 +185,7 @@ Without leader election, multiple replicas would emit duplicate events.
 | `agent.gitops.argocd.namespace` | | `argocd` |
 | `agent.gitops.argocd.serverURL` | Optional; only adds an "open in Argo CD" link in the Shoehorn UI | `""` |
 | `agent.gitops.fluxcd.namespace` | | `flux-system` |
-| `agent.gitops.commandPollInterval` | How often to poll Shoehorn for pending commands | `30s` |
+| `agent.gitops.commandPollInterval` | How often the agent sends GitOps changes to Shoehorn. The name is older than what it does | `30s` |
 | `agent.manifestMirror.enabled` | Send sanitized ArgoCD Application manifests to Shoehorn for MCP. Secrets, env values and credential-bearing fields are stripped in the cluster first. Needs `agent.gitops.argocd.enabled` (reuses its watch, no extra RBAC). Nothing is stored until the platform sets `MANIFEST_MIRROR_ENABLED`. Set `false` to stop sending | `true` |
 
 The render fails fast on a bad combination: enabling both `argocd.enabled` and `fluxcd.enabled`, an `agent.gitops.tool` outside `argocd`/`fluxcd`/`""`, or setting `argocd.serverURL` while ArgoCD isn't the effective tool.
