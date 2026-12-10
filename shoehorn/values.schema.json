@@ -389,15 +389,6 @@
             }
           }
         },
-        "argocd": {
-          "type": "object",
-          "properties": {
-            "tokenSecretRef": {
-              "$ref": "#/$defs/secretKeyRef",
-              "description": "ArgoCD API token used for direct sync/refresh calls. Optional."
-            }
-          }
-        },
         "session": {
           "type": "object",
           "properties": {

@@ -576,8 +576,8 @@ Usage (required ref):
 
 Usage (optional ref, omits the env var if `ref.key` is unset):
   {{- include "shoehorn.secretRef" (dict
-       "env"  "ARGOCD_TOKEN"
-       "ref"  .Values.auth.argocd.tokenSecretRef
+       "env"  "UPCLOUD_TOKEN"
+       "ref"  .Values.cloudProviders.upcloud.tokenSecretRef
        "root" .
        "optional" true) | nindent 8 }}
 

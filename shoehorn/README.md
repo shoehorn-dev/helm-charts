@@ -136,7 +136,6 @@ Two workflows:
 | `ENTRA_CLIENT_SECRET` | `auth.entraId.clientSecretRef` | Required when `auth.provider=entra-id` |
 | `KEYCLOAK_CLIENT_SECRET` | `auth.keycloak.clientSecretRef` | Required when `auth.provider=keycloak` |
 | `KEYCLOAK_ADMIN_CLIENT_SECRET` | `auth.keycloak.adminClientSecretRef` | Optional, for Keycloak orgdata sync |
-| `ARGOCD_TOKEN` | `auth.argocd.tokenSecretRef` | Optional |
 | `UPCLOUD_TOKEN` | `cloudProviders.upcloud.tokenSecretRef` | Required when `cloudProviders.upcloud.enabled` |
 | `SMTP_PASSWORD` | `smtp.passwordSecretRef` | Required when `smtp.enabled` |
 | `NOTIFICATIONS_SECRET_<NAME>` | `notifications.secrets[].secretRef` | One per entry, referenced from a subscription as `secret://<name>` |

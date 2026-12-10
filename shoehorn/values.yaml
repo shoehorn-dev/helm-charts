@@ -457,11 +457,6 @@ auth:
       installationId: ""
       organization: ""
 
-  argocd:
-    tokenSecretRef:
-      name: ""
-      key: ""
-
   session:
     maxAge: "8h"                    # Go duration, 5m to 720h
     jwtSecretRef:                   # required
