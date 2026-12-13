@@ -71,3 +71,13 @@ annotations:
       description: "The install notes say which discovery features are on, where the agent can list Secrets, and how to opt out."
     - kind: fixed
       description: "Changing cluster provider, region or environment, the channel sizes, resyncPeriod, rateLimit, rateBurst, fullSyncMaxWait, connected, manifestMirror or nodeInfo updated the ConfigMap but did not restart the agent, so the change took effect only at its next restart. Every config change now restarts it."
+    - kind: added
+      description: "agent.containerConfig.enabled (default true) sends each container's arguments, probes and environment variable names. Values never leave the cluster."
+    - kind: changed
+      description: "With agent.containerConfig.enabled, the agent gains get, list and watch on ReplicaSets and ControllerRevisions, cluster-wide or in agent.kubernetes.namespaces, to report each workload's recent revisions."
+    - kind: fixed
+      description: "helm upgrade --reuse-values from chart 0.7.1 failed to render with a nil pointer on agent.containerConfig.enabled."
+    - kind: removed
+      description: "The Argo CD token. Shoehorn no longer runs Argo CD Sync or Refresh, so the chart stops rendering it into the Secret and the Deployment. An install that still sets it renders without it. agent.gitops.argocd.serverURL stays, for the link to Argo CD."
+    - kind: fixed
+      description: "The README, schema and values comment described commandPollInterval as polling for commands. It is how often GitOps changes are sent to Shoehorn. The schema's documented default now matches values.yaml, 30s."
