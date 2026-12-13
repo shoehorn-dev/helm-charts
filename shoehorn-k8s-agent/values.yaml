@@ -333,12 +333,5 @@ podDisruptionBudget:
 # time; it exits within 40 seconds. The Kubernetes default of 30 left no margin.
 terminationGracePeriodSeconds: 45
 
-# Leader election configuration
-leaderElection:
-  # Enable leader election for high availability
-  enabled: true
-  # Namespace for leader election lease (defaults to release namespace)
-  namespace: ""
-
 # Replicas; 2 or more adds a PodDisruptionBudget, and HA works best with 3 and pod anti-affinity
 replicaCount: 1

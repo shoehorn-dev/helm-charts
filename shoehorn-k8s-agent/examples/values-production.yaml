@@ -46,9 +46,6 @@ agent:
 # High availability configuration
 replicaCount: 3
 
-leaderElection:
-  enabled: true
-
 # PodDisruptionBudget for HA
 podDisruptionBudget:
   enabled: true

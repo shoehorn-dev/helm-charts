@@ -167,7 +167,6 @@ agent:
 | Parameter | Description | Default |
 |---|---|---|
 | `replicaCount` | Replicas (use 3 for HA) | `1` |
-| `leaderElection.enabled` | Leader election (required when `replicaCount > 1`) | `true` |
 | `podDisruptionBudget.enabled` | PDB, created only when `replicaCount` is 2 or more | `true` |
 | `podDisruptionBudget.maxUnavailable` | Agent pods, or a percentage such as `25%`, that may be down at once | `1` |
 | `podDisruptionBudget.minAvailable` | Agent pods, or a percentage, that must stay up; takes precedence over `maxUnavailable` | |
