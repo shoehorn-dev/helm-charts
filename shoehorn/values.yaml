@@ -809,8 +809,24 @@ redpanda:
   external:
     enabled: false
     brokers: ""           # e.g. "broker-1.example.com:9092,broker-2.example.com:9092"
-  # Not supported: the services connect to the bundled broker over plaintext,
-  # so the chart refuses enabled: true. Use networkPolicy above instead.
+    # TLS from api, worker, crawler and forge to the external brokers.
+    # Needs Shoehorn 0.7.1 or later.
+    tls:
+      enabled: false
+      # CA that signed the brokers' certificates. Leave key empty to trust the
+      # system roots, which is right for a publicly signed broker.
+      caSecretRef:
+        name: ""            # defaults to secret.defaultName
+        key: ""             # key holding the PEM CA, e.g. ca.crt
+      # Client certificate, for brokers that require one (mTLS). Set both keys
+      # or neither.
+      clientCertSecretRef:
+        name: ""            # defaults to secret.defaultName
+        certKey: ""         # key holding the PEM certificate, e.g. tls.crt
+        keyKey: ""          # key holding the PEM private key, e.g. tls.key
+  # TLS on the bundled broker. Not supported: the services connect to it over
+  # plaintext, so the chart refuses enabled: true. Use networkPolicy above
+  # instead. For TLS to brokers you run yourself, see external.tls.
   tls:
     enabled: false
     createCertificate: true

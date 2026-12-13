@@ -1,0 +1,149 @@
+suite: TLS to external Kafka or Redpanda brokers
+templates:
+  - templates/deployment-api.yaml
+  - templates/deployment-worker.yaml
+  - templates/deployment-crawler.yaml
+  - templates/deployment-forge.yaml
+  # The API's checksum/config annotation hashes this ConfigMap.
+  - templates/configmap-backend.yaml
+release:
+  name: test-release
+  namespace: test-ns
+set:
+  image.tag: 0.0.0-test
+  global.domain: idp.acme.test
+  secret.defaultName: shoehorn-shared
+  auth.provider: keycloak
+  auth.audience: shoehorn-web
+  auth.keycloak.url: https://keycloak.example.com
+  auth.keycloak.realm: shoehorn
+  auth.keycloak.clientId: shoehorn-web
+  auth.keycloak.clientSecretRef.key: keycloak_client_secret
+  redpanda.external.enabled: true
+  redpanda.external.brokers: "kafka-1.example.com:9093,kafka-2.example.com:9093"
+tests:
+  - it: sets no TLS env and mounts nothing by default
+    templates:
+      - templates/deployment-api.yaml
+      - templates/deployment-worker.yaml
+      - templates/deployment-crawler.yaml
+      - templates/deployment-forge.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: { name: REDPANDA_TLS_ENABLED, value: "true" }
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: { name: REDPANDA_TLS_CA_FILE }
+          any: true
+
+  - it: turns TLS on with the system roots when no CA is given
+    templates:
+      - templates/deployment-api.yaml
+      - templates/deployment-worker.yaml
+      - templates/deployment-crawler.yaml
+      - templates/deployment-forge.yaml
+    set:
+      redpanda.external.tls.enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: REDPANDA_TLS_ENABLED, value: "true" }
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: { name: REDPANDA_TLS_CA_FILE }
+          any: true
+
+  - it: mounts the CA and points the services at it
+    templates:
+      - templates/deployment-api.yaml
+      - templates/deployment-worker.yaml
+      - templates/deployment-crawler.yaml
+      - templates/deployment-forge.yaml
+    set:
+      redpanda.external.tls.enabled: true
+      redpanda.external.tls.caSecretRef: { name: kafka-ca, key: ca-bundle.pem }
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: REDPANDA_TLS_CA_FILE, value: /etc/shoehorn/redpanda-ca/ca.crt }
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: { name: redpanda-ca, mountPath: /etc/shoehorn/redpanda-ca, readOnly: true }
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: redpanda-ca
+            secret:
+              secretName: kafka-ca
+              items: [{ key: ca-bundle.pem, path: ca.crt }]
+              defaultMode: 0444
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: { name: REDPANDA_TLS_CERT_FILE }
+          any: true
+
+  - it: mounts a client certificate for mTLS
+    templates:
+      - templates/deployment-api.yaml
+      - templates/deployment-worker.yaml
+      - templates/deployment-crawler.yaml
+      - templates/deployment-forge.yaml
+    set:
+      redpanda.external.tls.enabled: true
+      redpanda.external.tls.clientCertSecretRef: { name: kafka-client, certKey: client.crt, keyKey: client.key }
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: REDPANDA_TLS_CERT_FILE, value: /etc/shoehorn/redpanda-client/tls.crt }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: REDPANDA_TLS_KEY_FILE, value: /etc/shoehorn/redpanda-client/tls.key }
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: redpanda-client
+            secret:
+              secretName: kafka-client
+              items:
+                - { key: client.crt, path: tls.crt }
+                - { key: client.key, path: tls.key }
+              defaultMode: 0440
+
+  - it: refuses a certificate without its key
+    # The render stops at the first template that hits it, and that is the worker.
+    template: templates/deployment-worker.yaml
+    set:
+      redpanda.external.tls.enabled: true
+      redpanda.external.tls.clientCertSecretRef: { name: kafka-client, certKey: client.crt }
+    asserts:
+      - failedTemplate:
+          errorPattern: "set both certKey and keyKey"
+
+  - it: refuses TLS without external brokers
+    # The render stops at the first template that hits it, and that is the worker.
+    template: templates/deployment-worker.yaml
+    set:
+      redpanda.external.enabled: false
+      redpanda.external.tls.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs redpanda.external.enabled=true"
+
+  - it: ignores a CA when TLS is off
+    templates:
+      - templates/deployment-api.yaml
+      - templates/deployment-worker.yaml
+      - templates/deployment-crawler.yaml
+      - templates/deployment-forge.yaml
+    set:
+      redpanda.external.tls.caSecretRef: { name: kafka-ca, key: ca.crt }
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: { name: REDPANDA_TLS_CA_FILE }
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: { name: REDPANDA_TLS_ENABLED }
+          any: true

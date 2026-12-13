@@ -704,7 +704,34 @@
           "type": "object",
           "properties": {
             "enabled": { "type": "boolean", "default": false },
-            "brokers": { "type": "string" }
+            "brokers": { "type": "string" },
+            "tls": {
+              "type": "object",
+              "description": "TLS from the services to the external brokers.",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean", "default": false },
+                "caSecretRef": {
+                  "type": "object",
+                  "description": "CA that signed the brokers' certificates. An empty key trusts the system roots.",
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": { "type": "string" },
+                    "key": { "type": "string" }
+                  }
+                },
+                "clientCertSecretRef": {
+                  "type": "object",
+                  "description": "Client certificate for brokers that require mTLS. Set both keys or neither.",
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": { "type": "string" },
+                    "certKey": { "type": "string" },
+                    "keyKey": { "type": "string" }
+                  }
+                }
+              }
+            }
           }
         },
         "resources": { "$ref": "#/$defs/resources" },

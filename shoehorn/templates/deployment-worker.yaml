@@ -156,6 +156,7 @@ spec:
           value: {{ .Values.global.mtls.caFile | quote }}
         {{- end }}
         {{- include "shoehorn.tracingCaEnv" . | nindent 8 }}
+        {{- include "shoehorn.redpandaTlsEnv" . | nindent 8 }}
         {{- include "shoehorn.meilisearchCaEnv" . | nindent 8 }}
 
         # UpCloud: this flag alone is what registers the cloud-discovery janitor
@@ -171,10 +172,11 @@ spec:
           value: "true"
         {{- end }}
 
-        {{- if or .Values.global.mtls.enabled (include "shoehorn.tracingCaConfigured" .) (include "shoehorn.meilisearchCaConfigured" .) }}
+        {{- if or .Values.global.mtls.enabled (include "shoehorn.tracingCaConfigured" .) (include "shoehorn.meilisearchCaConfigured" .) (include "shoehorn.redpandaTlsFilesConfigured" .) }}
         volumeMounts:
         {{- include "shoehorn.grpcMtlsVolumeMounts" . | nindent 8 }}
         {{- include "shoehorn.tracingCaVolumeMounts" . | nindent 8 }}
+        {{- include "shoehorn.redpandaTlsVolumeMounts" . | nindent 8 }}
         {{- include "shoehorn.meilisearchCaVolumeMounts" . | nindent 8 }}
         {{- end }}
 
@@ -184,10 +186,11 @@ spec:
           {{- toYaml .Values.worker.readinessProbe | nindent 12 }}
         resources:
           {{- toYaml .Values.worker.resources | nindent 12 }}
-      {{- if or .Values.global.mtls.enabled (include "shoehorn.tracingCaConfigured" .) (include "shoehorn.meilisearchCaConfigured" .) }}
+      {{- if or .Values.global.mtls.enabled (include "shoehorn.tracingCaConfigured" .) (include "shoehorn.meilisearchCaConfigured" .) (include "shoehorn.redpandaTlsFilesConfigured" .) }}
       volumes:
       {{- include "shoehorn.grpcMtlsVolumes" . | nindent 6 }}
       {{- include "shoehorn.tracingCaVolumes" . | nindent 6 }}
+      {{- include "shoehorn.redpandaTlsVolumes" . | nindent 6 }}
       {{- include "shoehorn.meilisearchCaVolumes" . | nindent 6 }}
       {{- end }}
       {{- with .Values.nodeSelector }}

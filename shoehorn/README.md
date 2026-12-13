@@ -210,6 +210,10 @@ Key parameters:
 | `valkey.external.enabled` | Use external Redis/Valkey | `false` |
 | `meilisearch.external.enabled` | Use Meilisearch Cloud | `false` |
 | `redpanda.external.enabled` | Use external Kafka/Redpanda | `false` |
+| `redpanda.external.brokers` | Comma-separated `host:port` list of the external brokers | `""` |
+| `redpanda.external.tls.enabled` | Connect to the external brokers over TLS. Needs Shoehorn 0.7.1 or later | `false` |
+| `redpanda.external.tls.caSecretRef` | Secret `name` and `key` of the CA that signed the brokers' certificates. An empty `key` trusts the system roots | `{}` |
+| `redpanda.external.tls.clientCertSecretRef` | Secret `name`, `certKey` and `keyKey` of a client certificate, for brokers that require mTLS | `{}` |
 | `redpanda.topicPartitions` | Partitions per topic. Keep at `1` on the bundled broker | `1` |
 | `redpanda.replicationFactor` | Replication factor for created topics. Keep at `1` on the bundled broker | `1` |
 | `redpanda.topicRetentionMs` | Topic retention window, ms | `86400000` |

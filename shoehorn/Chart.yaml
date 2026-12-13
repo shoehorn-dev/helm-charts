@@ -74,6 +74,8 @@ annotations:
   # replaces the whole block; later changes add to it. Put each description
   # in double quotes. See RELEASING.md.
   artifacthub.io/changes: |
+    - kind: added
+      description: "redpanda.external.tls connects api, worker, crawler and forge to external Kafka or Redpanda brokers over TLS. caSecretRef names the CA that signed the brokers' certificates (leave it empty for a publicly signed broker), and clientCertSecretRef a client certificate for brokers that require mTLS. Needs Shoehorn 0.7.1 or later. The bundled broker stays plaintext."
     - kind: fixed
       description: "The standard Ingress (ingress.enabled) sent /api/v1 to the web service, which has no API proxy, so API calls got the app's HTML back. It now routes /api/v1 to the API, as the IngressRoute and HTTPRoute already did. A /api/v1 Prefix path you list yourself replaces the chart's rule."
     - kind: fixed
