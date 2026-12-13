@@ -185,7 +185,7 @@
             },
             "watchedKinds": {
               "type": "array",
-              "description": "Resource kinds to watch (empty = all default kinds). Supported: Deployment, StatefulSet, DaemonSet, CronJob, Job, Service, Pod",
+              "description": "Resource kinds to watch (empty = all default kinds). Supported: Deployment, StatefulSet, DaemonSet, CronJob, Pod. Job and Service are accepted and not watched",
               "items": {
                 "type": "string",
                 "enum": ["Deployment", "StatefulSet", "DaemonSet", "CronJob", "Job", "Service", "Pod"]
@@ -339,6 +339,32 @@
               "type": "boolean",
               "description": "Mirror ArgoCD Application manifests. On by default; acts only with agent.gitops.argocd.enabled.",
               "default": true
+            }
+          }
+        },
+        "proxy": {
+          "type": "object",
+          "description": "Egress proxy for the agent's calls to Shoehorn. The cluster's own API server and cluster-local names always stay off the proxy.",
+          "additionalProperties": false,
+          "properties": {
+            "httpsProxy": {
+              "type": "string",
+              "description": "Proxy for an https:// shoehorn.apiURL. No credentials: the value sits in the pod spec in plain text.",
+              "pattern": "^$|^(https?|socks5h?)://[^@/\\s]+/?$",
+              "default": "",
+              "examples": ["http://proxy.example.com:3128"]
+            },
+            "httpProxy": {
+              "type": "string",
+              "description": "Proxy for an http:// shoehorn.apiURL. No credentials.",
+              "pattern": "^$|^(https?|socks5h?)://[^@/\\s]+/?$",
+              "default": ""
+            },
+            "noProxy": {
+              "type": "string",
+              "description": "More hosts, domains or CIDRs to keep off the proxy, comma separated. Also works alone, for a proxy the cluster sets on every pod.",
+              "default": "",
+              "examples": ["shoehorn.internal.example.com,10.0.0.0/8"]
             }
           }
         },
