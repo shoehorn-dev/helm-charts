@@ -1,0 +1,157 @@
+suite: egress proxy
+templates:
+  - templates/deployment.yaml
+  - templates/configmap.yaml
+  - templates/secret.yaml
+release:
+  name: test-release
+  namespace: test-ns
+set:
+  shoehorn.apiURL: https://shoehorn.example.test
+  shoehorn.cluster.id: test-cluster
+  shoehorn.apiToken: test-token
+tests:
+  - it: sets no proxy variable by default
+    template: templates/deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HTTPS_PROXY
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HTTP_PROXY
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NO_PROXY
+          any: true
+
+  # The Kubernetes client reads the same variables as the agent's calls to
+  # Shoehorn. Without the API server in NO_PROXY, every watch would go through
+  # the proxy, so the chart always puts it there.
+  - it: sends Shoehorn traffic through the proxy and keeps the cluster's API server off it
+    template: templates/deployment.yaml
+    set:
+      agent.proxy.httpsProxy: http://proxy.example.com:3128
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HTTPS_PROXY
+            value: http://proxy.example.com:3128
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NO_PROXY
+            value: $(KUBERNETES_SERVICE_HOST),kubernetes.default.svc,.svc,.cluster.local,localhost,127.0.0.1
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HTTP_PROXY
+          any: true
+
+  - it: adds your own hosts after the cluster's
+    template: templates/deployment.yaml
+    set:
+      agent.proxy.httpsProxy: http://proxy.example.com:3128
+      agent.proxy.noProxy: shoehorn.internal.example.com,10.0.0.0/8
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NO_PROXY
+            value: $(KUBERNETES_SERVICE_HOST),kubernetes.default.svc,.svc,.cluster.local,localhost,127.0.0.1,shoehorn.internal.example.com,10.0.0.0/8
+
+  - it: sets HTTP_PROXY for a plain-HTTP Shoehorn endpoint
+    template: templates/deployment.yaml
+    set:
+      agent.proxy.httpProxy: http://proxy.example.com:3128
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HTTP_PROXY
+            value: http://proxy.example.com:3128
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NO_PROXY
+            value: $(KUBERNETES_SERVICE_HOST),kubernetes.default.svc,.svc,.cluster.local,localhost,127.0.0.1
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HTTPS_PROXY
+          any: true
+
+  # A cluster can put a proxy on every pod itself (a webhook, a policy). The
+  # agent honours it, so noProxy alone has to work: it is the way to keep the
+  # Shoehorn host, and the cluster's API server, off a proxy the chart did not
+  # set.
+  - it: keeps hosts off a proxy the chart did not set when only noProxy is given
+    template: templates/deployment.yaml
+    set:
+      agent.proxy.noProxy: shoehorn.internal.example.com
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NO_PROXY
+            value: $(KUBERNETES_SERVICE_HOST),kubernetes.default.svc,.svc,.cluster.local,localhost,127.0.0.1,shoehorn.internal.example.com
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HTTPS_PROXY
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HTTP_PROXY
+          any: true
+
+  # The agent and the Kubernetes client both take a SOCKS5 proxy.
+  - it: accepts a SOCKS5 proxy
+    template: templates/deployment.yaml
+    set:
+      agent.proxy.httpsProxy: socks5h://proxy.example.com:1080
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HTTPS_PROXY
+            value: socks5h://proxy.example.com:1080
+
+  # helm upgrade --reuse-values from a chart without the block leaves it unset.
+  - it: renders without the proxy block
+    template: templates/deployment.yaml
+    set:
+      agent.proxy: null
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NO_PROXY
+          any: true
+
+  # The value lands in the pod spec in plain text.
+  - it: refuses a proxy URL with credentials in it
+    set:
+      agent.proxy.httpsProxy: http://user:secret@proxy.example.com:3128
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses a proxy URL without a scheme
+    set:
+      agent.proxy.httpsProxy: proxy.example.com:3128
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses an unknown key in the proxy block
+    set:
+      agent.proxy.httpsProxy: http://proxy.example.com:3128
+      agent.proxy.httpsproxy: http://typo.example.com:3128
+    asserts:
+      - failedTemplate: {}

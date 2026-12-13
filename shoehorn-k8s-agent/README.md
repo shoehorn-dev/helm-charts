@@ -212,6 +212,8 @@ GitOps watching is independent of workload watching. Enable one without changing
 | `agent.fullSyncMaxWait` | `""` (agent default 15m; 1m to 24h). How long the startup full sync may wait for Shoehorn before giving up; bounds the agent's memory during an outage |
 | `agent.metrics.sampleInterval` | `5m` |
 | `agent.metrics.windowHours` | `168` (7 days) |
+| `agent.proxy.httpsProxy` | `""`. Egress proxy for the agent's calls to Shoehorn, for example `http://proxy.example.com:3128`. `agent.proxy.httpProxy` is for an `http://` `shoehorn.apiURL`, where the proxy can read the agent's token: prefer `https://`, or keep an in-cluster URL off the proxy with `noProxy`. No credentials in the URL |
+| `agent.proxy.noProxy` | `""`. More hosts, domains or CIDRs to keep off the proxy, comma separated. The cluster's API server, `.svc` and `.cluster.local` are always kept off it. Works alone too: if your cluster sets a proxy on every pod, list the Shoehorn host to reach it directly |
 | `agent.nodeInfo.enabled` | `true`. Per-node version facts and the control-plane version for the Infrastructure CVE inventory |
 | `agent.containerConfig.enabled` | `true`. Each workload's image, command and args, probes, resources and env var names, for drift and diagnosis. Env values are never sent; secret-looking values in command, args and probes are redacted. Set `false` if containers take secrets on the command line |
 | `terminationGracePeriodSeconds` | `45` (the agent pushes its last batch for up to 25s, then releases its lease) |
@@ -274,7 +276,7 @@ The chart creates a ClusterRole with read-only access:
 | `apps` | replicasets, controllerrevisions | Recent revisions of each workload, with their container config; removed with `agent.containerConfig.enabled=false` |
 | `batch` | cronjobs, jobs | Batch workloads |
 | `""` (core) | namespaces, nodes, pods, services, events | Core resources |
-| `networking.k8s.io` | ingresses, networkpolicies | Ingress and NetworkPolicy visibility |
+| `networking.k8s.io` | ingresses, networkpolicies | NetworkPolicy visibility. Ingresses are no longer watched; the permission stays for older agents, which need it to start |
 | `cilium.io` | ciliumnetworkpolicies, ciliumclusterwidenetworkpolicies | Cilium visibility (skipped if CRDs missing) |
 | `metrics.k8s.io` | pods | Resource usage (needs metrics-server) |
 | `""` (core) | secrets (`list` only) | Helm release and connected-resource discovery; removed when both `agent.helm.enabled` and `agent.connected.enabled` are `false` |

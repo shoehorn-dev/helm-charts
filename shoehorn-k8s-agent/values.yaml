@@ -93,6 +93,21 @@ agent:
     timeoutSeconds: 2
     failureThreshold: 3
 
+  # Egress proxy for the agent's calls to Shoehorn. Empty = no proxy.
+  # Set httpsProxy for an https:// shoehorn.apiURL. httpProxy is for an http://
+  # one, where the proxy can read the agent's token: prefer https, and for an
+  # in-cluster http:// URL put its host in noProxy instead.
+  # The cluster's own API server and cluster-local names (.svc, .cluster.local)
+  # always stay off the proxy; list any other host or CIDR to keep off it in
+  # noProxy, comma separated. noProxy also works alone: if the cluster puts a
+  # proxy on every pod itself, list the Shoehorn host there to reach it directly.
+  # A proxy is an http://, https://, socks5:// or socks5h:// URL. It can't carry
+  # credentials: they would sit in the pod spec in plain text.
+  proxy:
+    httpsProxy: ""
+    httpProxy: ""
+    noProxy: ""
+
   # Kubernetes configuration
   kubernetes:
     # Namespaces to watch (empty = all namespaces)
@@ -103,9 +118,10 @@ agent:
     # Example: "app.kubernetes.io/managed-by=shoehorn"
     labelSelector: ""
     # Resource kinds to watch (empty = all default kinds)
-    # Supported kinds: Deployment, StatefulSet, DaemonSet, CronJob, Job, Service, Pod
+    # Supported kinds: Deployment, StatefulSet, DaemonSet, CronJob, Pod
+    # (Job and Service are accepted and not watched)
     # Note: NetworkPolicy and CiliumNetworkPolicy informers are always-on (not configurable)
-    # Example: ["Deployment", "StatefulSet", "Service", "Pod"]
+    # Example: ["Deployment", "StatefulSet", "Pod"]
     watchedKinds: []
     # Informer scoping:
     #   cluster    (default) cluster-wide watch, namespaces list filters in-process

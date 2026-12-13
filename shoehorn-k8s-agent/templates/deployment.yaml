@@ -53,6 +53,23 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
+            {{- with .Values.agent.proxy }}
+            {{- if or .httpsProxy .httpProxy .noProxy }}
+            {{- with .httpsProxy }}
+            - name: HTTPS_PROXY
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .httpProxy }}
+            - name: HTTP_PROXY
+              value: {{ . | quote }}
+            {{- end }}
+            # The Kubernetes client reads the same variables, so the cluster's own
+            # API server and cluster-local names always stay off the proxy. Also
+            # with noProxy alone: a cluster can put a proxy on every pod itself.
+            - name: NO_PROXY
+              value: {{ printf "$(KUBERNETES_SERVICE_HOST),kubernetes.default.svc,.svc,.cluster.local,localhost,127.0.0.1%s" (ternary (printf ",%s" .noProxy) "" (ne (.noProxy | default "") "")) | quote }}
+            {{- end }}
+            {{- end }}
           {{- with .Values.agent.livenessProbe }}
           livenessProbe:
             {{- toYaml . | nindent 12 }}
