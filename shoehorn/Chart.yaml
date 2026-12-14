@@ -74,6 +74,8 @@ annotations:
   # replaces the whole block; later changes add to it. Put each description
   # in double quotes. See RELEASING.md.
   artifacthub.io/changes: |
+    - kind: removed
+      description: "The web Deployment no longer sets VITE_ENVIRONMENT, VITE_API_URL and VITE_DOMAIN, and web.env.VITE_ENVIRONMENT is gone from the default values. They are build-time arguments of the web image and nothing read them at runtime. A web.env you still set is ignored."
     - kind: added
       description: "redpanda.external.tls connects api, worker, crawler and forge to external Kafka or Redpanda brokers over TLS. caSecretRef names the CA that signed the brokers' certificates (leave it empty for a publicly signed broker), and clientCertSecretRef a client certificate for brokers that require mTLS. Needs Shoehorn 0.7.1 or later. The bundled broker stays plaintext."
     - kind: fixed
