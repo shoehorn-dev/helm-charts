@@ -49,12 +49,6 @@ spec:
         # Same as the backend ConfigMap.
         - name: ENVIRONMENT
           value: "production"
-        - name: VITE_ENVIRONMENT
-          value: {{ .Values.web.env.VITE_ENVIRONMENT }}
-        - name: VITE_API_URL
-          value: "/api/v1"
-        - name: VITE_DOMAIN
-          value: {{ .Values.global.domain }}
         livenessProbe:
           {{- toYaml .Values.web.livenessProbe | nindent 12 }}
         readinessProbe:

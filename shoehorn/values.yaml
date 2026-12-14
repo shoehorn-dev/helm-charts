@@ -261,8 +261,6 @@ web:
   resources:
     requests: { cpu: 100m, memory: 256Mi }
     limits:   { cpu: 500m, memory: 512Mi }
-  env:
-    VITE_ENVIRONMENT: production
   livenessProbe:
     httpGet: { path: /, port: 4173 }
     initialDelaySeconds: 10

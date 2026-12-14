@@ -198,10 +198,6 @@ web:
     limits:
       cpu: 500m
       memory: 512Mi
-  env:
-    VITE_ENVIRONMENT: production
-    VITE_API_URL: /api/v1
-    VITE_DEV_MODE: "false"
   autoscaling:
     enabled: true
     minReplicas: 2
