@@ -552,16 +552,15 @@
     },
     "leaderElection": {
       "type": "object",
-      "description": "Leader election configuration",
+      "description": "Unused. Leader election is always on, and its lease is in the release namespace. Still accepted so existing values files install.",
       "properties": {
         "enabled": {
           "type": "boolean",
-          "description": "Enable leader election for high availability",
-          "default": true
+          "description": "Unused."
         },
         "namespace": {
           "type": "string",
-          "description": "Namespace for leader election lease (defaults to release namespace)"
+          "description": "Unused."
         }
       }
     },

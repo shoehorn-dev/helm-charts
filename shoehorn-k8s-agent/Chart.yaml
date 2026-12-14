@@ -1,6 +1,6 @@
 apiVersion: v2
 name: shoehorn-k8s-agent
-description: Kubernetes agent for Shoehorn, the Intelligent Developer Platform. Discovers and syncs workloads.
+description: Kubernetes agent for Shoehorn, the internal developer platform that fills itself in. Discovers and syncs workloads.
 type: application
 version: 0.7.2
 appVersion: "0.6.000"
@@ -59,6 +59,8 @@ annotations:
       description: "agent.proxy.httpsProxy, httpProxy and noProxy send the agent's calls to Shoehorn through an egress proxy. The cluster's own API server and cluster-local names always stay off the proxy. agent.proxy.noProxy alone keeps a host off a proxy the cluster sets on every pod. Needs an agent newer than v0.6.000; older agents ignore the proxy."
     - kind: fixed
       description: "The README and values.yaml said image.tag defaults to the chart's appVersion. It defaults to v<appVersion>, the tag the agent images are published under."
+    - kind: removed
+      description: "leaderElection.enabled and leaderElection.namespace. No template read them: leader election is always on and its lease is in the release namespace. Both are still accepted and do nothing."
     - kind: changed
       description: "agent.connected.enabled and agent.helm.enabled now default to true, so connected-resource and Helm release discovery are on unless you turn them off. On upgrade the agent gains list on Secrets, cluster-wide in the default cluster scope mode or in agent.kubernetes.namespaces with scopeMode namespaces (connected-resource discovery sends only Secret key names, never values), and get/list on ServiceAccounts, ConfigMaps, PVCs, Roles, RoleBindings, ClusterRoles and ClusterRoleBindings. To keep the previous RBAC, set both to false. helm upgrade --reuse-values keeps the previous chart's defaults, so discovery stays off after such an upgrade."
     - kind: changed
