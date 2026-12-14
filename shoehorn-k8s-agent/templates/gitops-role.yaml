@@ -40,7 +40,6 @@ rules:
       - get
       - list
       - watch
-      - patch
   - apiGroups: ["helm.toolkit.fluxcd.io"]
     resources:
       - helmreleases
@@ -48,7 +47,6 @@ rules:
       - get
       - list
       - watch
-      - patch
   - apiGroups: ["source.toolkit.fluxcd.io"]
     resources:
       - gitrepositories

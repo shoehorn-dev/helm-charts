@@ -1,0 +1,52 @@
+suite: Flux RBAC is read-only
+templates:
+  - templates/clusterrole.yaml
+  - templates/gitops-role.yaml
+release:
+  name: test-release
+  namespace: test-ns
+set:
+  shoehorn.apiURL: https://shoehorn.example.test
+  shoehorn.cluster.id: test-cluster
+  shoehorn.apiToken: test-token
+  agent.gitops.fluxcd.enabled: true
+tests:
+  # The agent only reads Flux objects. Shoehorn never syncs or reconciles
+  # them, so the agent holds no write verb on them.
+  - it: reads Kustomizations and HelmReleases in the Flux namespace, nothing more
+    template: templates/gitops-role.yaml
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: ["kustomize.toolkit.fluxcd.io"]
+            resources: ["kustomizations"]
+            verbs: ["get", "list", "watch"]
+        documentIndex: 0
+      - contains:
+          path: rules
+          content:
+            apiGroups: ["helm.toolkit.fluxcd.io"]
+            resources: ["helmreleases"]
+            verbs: ["get", "list", "watch"]
+        documentIndex: 0
+
+  - it: reads Kustomizations and HelmReleases cluster-wide, nothing more
+    template: templates/clusterrole.yaml
+    set:
+      agent.gitops.watchAllNamespaces: true
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: ["kustomize.toolkit.fluxcd.io"]
+            resources: ["kustomizations"]
+            verbs: ["get", "list", "watch"]
+        documentIndex: 0
+      - contains:
+          path: rules
+          content:
+            apiGroups: ["helm.toolkit.fluxcd.io"]
+            resources: ["helmreleases"]
+            verbs: ["get", "list", "watch"]
+        documentIndex: 0

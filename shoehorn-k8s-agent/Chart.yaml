@@ -55,6 +55,8 @@ annotations:
   # replaces the whole block; later changes add to it. Put each description
   # in double quotes. See RELEASING.md.
   artifacthub.io/changes: |
+    - kind: security
+      description: "With Flux enabled, the agent's role no longer holds patch on Kustomizations and HelmReleases. Nothing used it: the agent only reads Flux objects, and Shoehorn doesn't sync or reconcile them."
     - kind: added
       description: "agent.proxy.httpsProxy, httpProxy and noProxy send the agent's calls to Shoehorn through an egress proxy. The cluster's own API server and cluster-local names always stay off the proxy. agent.proxy.noProxy alone keeps a host off a proxy the cluster sets on every pod. Needs an agent newer than v0.6.000; older agents ignore the proxy."
     - kind: fixed
