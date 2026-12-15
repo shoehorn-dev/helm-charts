@@ -74,6 +74,8 @@ annotations:
   # replaces the whole block; later changes add to it. Put each description
   # in double quotes. See RELEASING.md.
   artifacthub.io/changes: |
+    - kind: security
+      description: "The bundled Valkey moves from 9.1.4 to 9.1.5, a security release that fixes eight CVEs in earlier 9.1 releases. The bundled Redpanda moves from v26.2.7 to v26.2.8, the latest patch of 26.2. If your values pin valkey.image.tag or redpanda.image.tag, move the pins."
     - kind: removed
       description: "The web Deployment no longer sets VITE_ENVIRONMENT, VITE_API_URL and VITE_DOMAIN, and web.env.VITE_ENVIRONMENT is gone from the default values. They are build-time arguments of the web image and nothing read them at runtime. A web.env you still set is ignored."
     - kind: added
