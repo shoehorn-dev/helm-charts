@@ -305,6 +305,7 @@ helm rollback shoehorn-k8s-agent 1 -n shoehorn
 
 ### Upgrading to 0.7.2
 
+- **Installs agent v0.7.1.** If you pin `image.tag`, move it to `v0.7.1`. With discovery on, an agent older than v0.7.1 can run out of memory on a cluster with many Helm releases or large ConfigMaps.
 - **Discovery is on by default.** `agent.connected.enabled` and `agent.helm.enabled` now default to `true`. If you never set them, the upgrade gives the agent `list` on Secrets (cluster-wide in the default scope mode) and read access to ServiceAccounts, ConfigMaps, PVCs and RBAC objects. To keep the previous RBAC, set both to `false` (see [Connected-resource and Helm release discovery](#connected-resource-and-helm-release-discovery-broader-rbac)).
 - **`--reuse-values` keeps the old defaults.** Helm's `--reuse-values` reuses the previous chart version's defaults, so discovery stays off after such an upgrade. A plain `helm upgrade -f your-values.yaml`, or `--reset-then-reuse-values`, applies the new defaults.
 - **Booleans must be booleans.** `agent.connected.enabled`, `agent.helm.enabled`, `agent.manifestMirror.enabled`, `agent.nodeInfo.enabled` and `agent.containerConfig.enabled` reject quoted values such as `"false"`, and the five blocks reject unknown keys, so a misspelt opt-out fails the install instead of being ignored.
