@@ -2,8 +2,8 @@ apiVersion: v2
 name: shoehorn
 description: Intelligent Platform for Engineering - Internal Developer Platform
 type: application
-version: 0.7.1
-appVersion: "0.7.0"
+version: 0.7.2
+appVersion: "0.7.1"
 
 home: https://shoehorn.dev
 icon: https://shoehorn.dev/maskot1.png
@@ -51,7 +51,7 @@ annotations:
   artifacthub.io/license: Apache-2.0
   artifacthub.io/operator: "false"
   artifacthub.io/prerelease: "false"
-  artifacthub.io/containsSecurityUpdates: "false"
+  artifacthub.io/containsSecurityUpdates: "true"
 
   artifacthub.io/links: |
     - name: Documentation
@@ -74,6 +74,8 @@ annotations:
   # replaces the whole block; later changes add to it. Put each description
   # in double quotes. See RELEASING.md.
   artifacthub.io/changes: |
+    - kind: changed
+      description: "Installs Shoehorn v0.7.1 by default. Read the upgrade notes before you upgrade: https://docs.shoehorn.dev/install/upgrading/"
     - kind: security
       description: "The bundled Valkey moves from 9.1.4 to 9.1.5, a security release that fixes eight CVEs in earlier 9.1 releases. The bundled Redpanda moves from v26.2.7 to v26.2.8, the latest patch of 26.2. If your values pin valkey.image.tag or redpanda.image.tag, move the pins."
     - kind: removed
