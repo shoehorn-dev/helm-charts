@@ -3,7 +3,7 @@ name: shoehorn-k8s-agent
 description: Kubernetes agent for Shoehorn, the internal developer platform that fills itself in. Discovers and syncs workloads.
 type: application
 version: 0.7.2
-appVersion: "0.6.000"
+appVersion: "0.7.1"
 
 home: https://shoehorn.dev
 icon: https://shoehorn.dev/maskot1.png
@@ -37,7 +37,7 @@ annotations:
   artifacthub.io/license: Apache-2.0
   artifacthub.io/operator: "false"
   artifacthub.io/prerelease: "false"
-  artifacthub.io/containsSecurityUpdates: "false"
+  artifacthub.io/containsSecurityUpdates: "true"
 
   artifacthub.io/links: |
     - name: Documentation
@@ -55,6 +55,8 @@ annotations:
   # replaces the whole block; later changes add to it. Put each description
   # in double quotes. See RELEASING.md.
   artifacthub.io/changes: |
+    - kind: changed
+      description: "Installs agent v0.7.1 by default. If you pin image.tag, move it to v0.7.1: with discovery on, an agent older than v0.7.1 can run out of memory on a cluster with many Helm releases or large ConfigMaps."
     - kind: security
       description: "With Flux enabled, the agent's role no longer holds patch on Kustomizations and HelmReleases. Nothing used it: the agent only reads Flux objects, and Shoehorn doesn't sync or reconcile them."
     - kind: added
