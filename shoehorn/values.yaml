@@ -542,11 +542,8 @@ postgresql:
   #   superuserPasswordSecretRef → POSTGRES_PASSWORD (shoehorn_user, migrations)
   #   passwordSecretRef          → DB_PASSWORD       (app_user, runtime)
   #
-  # Both values get embedded in DATABASE_URL / MIGRATION_DATABASE_URL as
-  # `postgresql://user:password@host:port/db`. The chart does NOT URL-encode
-  # the password. Generate these two keys with `openssl rand -hex` (URL-safe),
-  # not `-base64`. A `/` or `+` in the password breaks the URL parser at the
-  # first occurrence and migrations fail with "invalid port" errors.
+  # The services build the connection URLs from these and escape them. A
+  # password can hold any character.
   superuserPasswordSecretRef:
     name: ""
     key: postgres_password

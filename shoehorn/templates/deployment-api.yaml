@@ -45,13 +45,19 @@ spec:
         image: {{ include "shoehorn.componentImage" (dict "component" .Values.api "Values" .Values "Chart" .Chart) }}
         command: ["/api", "--migrate-only"]
         env:
+        # The migrate step builds its URL from these and the superuser password,
+        # escaping the password, so any password works (#898).
         {{- include "shoehorn.secretRef" (dict "env" "POSTGRES_PASSWORD" "ref" .Values.postgresql.superuserPasswordSecretRef "root" .) | nindent 8 }}
-        - name: MIGRATION_DATABASE_URL
-          {{- if .Values.postgresql.tls.enabled }}
-          value: "postgresql://{{ include "shoehorn.postgresql.migrationUser" . }}:$(POSTGRES_PASSWORD)@{{ include "shoehorn.postgresql.host" . }}:{{ include "shoehorn.postgresql.port" . }}/{{ include "shoehorn.postgresql.database" . }}?sslmode={{ .Values.postgresql.tls.sslMode | default "require" }}"
-          {{- else }}
-          value: "postgresql://{{ include "shoehorn.postgresql.migrationUser" . }}:$(POSTGRES_PASSWORD)@{{ include "shoehorn.postgresql.host" . }}:{{ include "shoehorn.postgresql.port" . }}/{{ include "shoehorn.postgresql.database" . }}?sslmode=disable"
-          {{- end }}
+        - name: DB_HOST
+          value: {{ include "shoehorn.postgresql.host" . | quote }}
+        - name: DB_PORT
+          value: {{ include "shoehorn.postgresql.port" . | quote }}
+        - name: DB_NAME
+          value: {{ include "shoehorn.postgresql.database" . | quote }}
+        - name: DB_SSLMODE
+          value: {{ include "shoehorn.postgresql.sslMode" . | quote }}
+        - name: DB_MIGRATION_USER
+          value: {{ include "shoehorn.postgresql.migrationUser" . | quote }}
         {{- include "shoehorn.secretRef" (dict "env" "APP_USER_PASSWORD" "ref" .Values.postgresql.passwordSecretRef "root" .) | nindent 8 }}
         - name: ENVIRONMENT
           value: "production"
@@ -82,14 +88,9 @@ spec:
         - name: HTTP_PORT
           value: {{ .Values.api.env.HTTP_PORT | quote }}
 
-        # Database. DB_PASSWORD must come before DATABASE_URL so $(DB_PASSWORD) expands.
+        # Database. The api builds its URL from DB_HOST, DB_PASSWORD and the DB_*
+        # settings in the shared ConfigMap, escaping the password (#898).
         {{- include "shoehorn.secretRef" (dict "env" "DB_PASSWORD" "ref" .Values.postgresql.passwordSecretRef "root" .) | nindent 8 }}
-        - name: DATABASE_URL
-          {{- if .Values.postgresql.tls.enabled }}
-          value: "postgresql://app_user:$(DB_PASSWORD)@{{ include "shoehorn.postgresql.host" . }}:{{ include "shoehorn.postgresql.port" . }}/{{ include "shoehorn.postgresql.database" . }}?sslmode={{ .Values.postgresql.tls.sslMode | default "require" }}"
-          {{- else }}
-          value: "postgresql://app_user:$(DB_PASSWORD)@{{ include "shoehorn.postgresql.host" . }}:{{ include "shoehorn.postgresql.port" . }}/{{ include "shoehorn.postgresql.database" . }}?sslmode=disable"
-          {{- end }}
         {{- include "shoehorn.secretRef" (dict "env" "APP_USER_PASSWORD" "ref" .Values.postgresql.passwordSecretRef "root" .) | nindent 8 }}
         - name: DB_HOST
           value: {{ include "shoehorn.postgresql.host" . }}

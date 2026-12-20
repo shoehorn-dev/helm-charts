@@ -70,20 +70,11 @@ spec:
         - name: GRPC_PORT
           value: {{ .Values.crawler.env.GRPC_PORT | quote }}
 
-        # Database. DB_PASSWORD must come before DATABASE_URL so $(DB_PASSWORD) expands.
+        # Database. The crawler builds its URL from DB_HOST, DB_PASSWORD and the
+        # DB_* settings in the shared ConfigMap, escaping the password (#898).
         {{- include "shoehorn.secretRef" (dict "env" "DB_PASSWORD" "ref" .Values.postgresql.passwordSecretRef "root" .) | nindent 8 }}
-        - name: DATABASE_URL
-          {{- if .Values.postgresql.tls.enabled }}
-          value: "postgresql://app_user:$(DB_PASSWORD)@{{ include "shoehorn.postgresql.host" . }}:{{ include "shoehorn.postgresql.port" . }}/{{ include "shoehorn.postgresql.database" . }}?sslmode={{ .Values.postgresql.tls.sslMode | default "require" }}"
-          {{- else }}
-          value: "postgresql://app_user:$(DB_PASSWORD)@{{ include "shoehorn.postgresql.host" . }}:{{ include "shoehorn.postgresql.port" . }}/{{ include "shoehorn.postgresql.database" . }}?sslmode=disable"
-          {{- end }}
         - name: DB_HOST
           value: {{ include "shoehorn.postgresql.host" . }}
-        - name: DB_USER
-          value: "app_user"
-        - name: DB_SSLMODE
-          value: "disable"
 
         # Valkey/Redis
         - name: VALKEY_ADDR

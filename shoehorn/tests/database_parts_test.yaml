@@ -1,0 +1,162 @@
+suite: database settings as parts, never a URL with a password pasted in
+# The chart used to build postgresql://user:$(PASSWORD)@host/db from a Secret
+# it can't escape, so a "/" in a password (about two base64 passwords in five)
+# broke the install (#898). The services now build the URL themselves from
+# DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD and DB_SSLMODE, and the
+# migrate step from the same parts with DB_MIGRATION_USER and
+# POSTGRES_PASSWORD. Needs a platform that reads them (v0.7.2 and later).
+templates:
+  - templates/deployment-api.yaml
+  - templates/deployment-crawler.yaml
+  - templates/deployment-forge.yaml
+  - templates/configmap-backend.yaml
+release:
+  name: shoehorn
+  namespace: shoehorn
+set:
+  image.tag: 9.9.9-test
+  global.domain: example.com
+  auth.provider: zitadel
+  auth.zitadel.projectId: test
+  auth.zitadel.clientId: test
+  auth.zitadel.externalUrl: https://example.test
+  secret.defaultName: shoehorn-shared
+tests:
+  - it: gives the api and its migrate step no database URL
+    template: templates/deployment-api.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[?(@.name == "api")].env[?(@.name == "DATABASE_URL")]
+      - notExists:
+          path: spec.template.spec.initContainers[?(@.name == "migrate")].env[?(@.name == "MIGRATION_DATABASE_URL")]
+
+  - it: gives the crawler no database URL
+    template: templates/deployment-crawler.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "DATABASE_URL")]
+
+  - it: gives Forge no database URL
+    template: templates/deployment-forge.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "DATABASE_URL")]
+
+  - it: gives the migrate step the bundled database's parts
+    template: templates/deployment-api.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[?(@.name == "migrate")].env
+          content:
+            name: DB_HOST
+            value: shoehorn-postgresql.shoehorn.svc.cluster.local
+      - contains:
+          path: spec.template.spec.initContainers[?(@.name == "migrate")].env
+          content:
+            name: DB_PORT
+            value: "5432"
+      - contains:
+          path: spec.template.spec.initContainers[?(@.name == "migrate")].env
+          content:
+            name: DB_NAME
+            value: shoehorn
+      - contains:
+          path: spec.template.spec.initContainers[?(@.name == "migrate")].env
+          content:
+            name: DB_SSLMODE
+            value: disable
+      - contains:
+          path: spec.template.spec.initContainers[?(@.name == "migrate")].env
+          content:
+            name: DB_MIGRATION_USER
+            value: shoehorn_user
+
+  # A managed database often listens on another port (UpCloud 11569,
+  # DigitalOcean 25060) under its own database name and user.
+  - it: gives the migrate step an external server's parts, over TLS
+    template: templates/deployment-api.yaml
+    set:
+      postgresql.external.enabled: true
+      postgresql.external.host: db.example.com
+      postgresql.external.port: 11569
+      postgresql.external.database: shdb
+      postgresql.external.user: migrator
+      postgresql.tls.enabled: true
+      postgresql.tls.sslMode: verify-full
+      postgresql.tls.createCertificate: false
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[?(@.name == "migrate")].env
+          content:
+            name: DB_HOST
+            value: db.example.com
+      - contains:
+          path: spec.template.spec.initContainers[?(@.name == "migrate")].env
+          content:
+            name: DB_PORT
+            value: "11569"
+      - contains:
+          path: spec.template.spec.initContainers[?(@.name == "migrate")].env
+          content:
+            name: DB_NAME
+            value: shdb
+      - contains:
+          path: spec.template.spec.initContainers[?(@.name == "migrate")].env
+          content:
+            name: DB_SSLMODE
+            value: verify-full
+      - contains:
+          path: spec.template.spec.initContainers[?(@.name == "migrate")].env
+          content:
+            name: DB_MIGRATION_USER
+            value: migrator
+
+  # The services read the rest of the parts from the shared ConfigMap. A copy
+  # on the pod wins over it, and the crawler's said sslmode disable even over
+  # TLS while forge's named the bundled database even for an external one.
+  - it: leaves the crawler's sslmode to the shared ConfigMap
+    template: templates/deployment-crawler.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "DB_SSLMODE")]
+
+  - it: leaves Forge's database name to the shared ConfigMap
+    template: templates/deployment-forge.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "DB_NAME")]
+
+  - it: puts every runtime part but the host and password in the shared ConfigMap
+    template: templates/configmap-backend.yaml
+    set:
+      postgresql.external.enabled: true
+      postgresql.external.host: db.example.com
+      postgresql.external.port: 11569
+      postgresql.external.database: shdb
+      postgresql.tls.enabled: true
+      postgresql.tls.sslMode: verify-full
+      postgresql.tls.createCertificate: false
+    asserts:
+      - equal:
+          path: data.DB_PORT
+          value: "11569"
+      - equal:
+          path: data.DB_NAME
+          value: shdb
+      - equal:
+          path: data.DB_USER
+          value: app_user
+      - equal:
+          path: data.DB_SSLMODE
+          value: verify-full
+
+  - it: gives every service the host and the runtime password
+    template: templates/deployment-api.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[?(@.name == "api")].env
+          content:
+            name: DB_HOST
+            value: shoehorn-postgresql.shoehorn.svc.cluster.local
+      - exists:
+          path: spec.template.spec.containers[?(@.name == "api")].env[?(@.name == "DB_PASSWORD")].valueFrom.secretKeyRef

@@ -8,13 +8,9 @@ Self-hosted Intelligent Developer Platform on Kubernetes. Service catalog, score
 # 1. Create namespace and the credential secret.
 kubectl create namespace shoehorn
 
-# postgres_password and db_password must be URL-safe (they get embedded in
-# DATABASE_URL). Use `openssl rand -hex`, not `-base64`. Base64 produces `/`
-# characters that break the connection-string parser at the first one.
-#
-# auth_encryption_key and secrets_encryption_key are the opposite: each must be
-# the base64 encoding of exactly 32 bytes, so use `openssl rand -base64 32`.
-# The API exits at startup on any other length.
+# auth_encryption_key and secrets_encryption_key must each be the base64
+# encoding of exactly 32 bytes: use `openssl rand -base64 32`. The API exits at
+# startup on any other length. The database passwords can be anything.
 kubectl create secret generic shoehorn-credentials -n shoehorn \
   --from-literal=postgres_password="$(openssl rand -hex 24)" \
   --from-literal=db_password="$(openssl rand -hex 24)" \

@@ -6,7 +6,7 @@ release:
   namespace: test-ns
 set:
   # Chart refuses to default to :latest, so component renders need an explicit tag.
-  image.tag: 0.0.0-test
+  image.tag: 9.9.9-test
   global.domain: idp.acme.test
 tests:
   - it: runs the web server as production, like the backend
