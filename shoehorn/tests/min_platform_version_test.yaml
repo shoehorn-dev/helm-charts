@@ -1,0 +1,124 @@
+suite: a pinned platform version the chart can't start
+# From this chart the api, crawler and forge get their database settings as
+# separate values (DB_HOST and the other DB_* settings) instead of a URL, and
+# only Shoehorn v0.7.2 and later read them (#898). An older pinned image would
+# crash-loop on "DATABASE_URL environment variable is required", so the chart
+# refuses to render it. Tags that aren't release versions are left alone.
+templates:
+  - templates/deployment-api.yaml
+  - templates/configmap-backend.yaml
+release:
+  name: shoehorn
+  namespace: shoehorn
+set:
+  global.domain: example.com
+  auth.provider: zitadel
+  auth.zitadel.projectId: test
+  auth.zitadel.clientId: test
+  auth.zitadel.externalUrl: https://example.test
+  secret.defaultName: shoehorn-shared
+tests:
+  - it: refuses a global pin below v0.7.2
+    set:
+      image.tag: v0.7.1
+    asserts:
+      - template: templates/deployment-api.yaml
+        failedTemplate:
+          errorPattern: "api runs v0.7.1, older than v0.7.2"
+
+  - it: refuses a pin without the v
+    set:
+      image.tag: "0.6.3"
+    asserts:
+      - template: templates/deployment-api.yaml
+        failedTemplate:
+          errorPattern: "older than v0.7.2"
+
+  - it: refuses a release candidate of an older version
+    set:
+      image.tag: v0.7.1-rc1
+    asserts:
+      - template: templates/deployment-api.yaml
+        failedTemplate:
+          errorPattern: "older than v0.7.2"
+
+  - it: refuses an old pin on the crawler alone
+    set:
+      crawler.image.tag: v0.7.0
+    asserts:
+      - template: templates/deployment-api.yaml
+        failedTemplate:
+          errorPattern: "crawler runs v0.7.0, older than v0.7.2"
+
+  - it: refuses an old pin on Forge alone
+    set:
+      forge.image.tag: v0.7.0
+    asserts:
+      - template: templates/deployment-api.yaml
+        failedTemplate:
+          errorPattern: "forge runs v0.7.0, older than v0.7.2"
+
+  - it: lets a component pin win over an old global one
+    set:
+      image.tag: v0.7.1
+      api.image.tag: v0.7.2
+      crawler.image.tag: v0.7.2
+      forge.image.tag: v0.7.2
+    asserts:
+      - template: templates/deployment-api.yaml
+        notFailedTemplate: {}
+
+  - it: accepts v0.7.2
+    set:
+      image.tag: v0.7.2
+    asserts:
+      - template: templates/deployment-api.yaml
+        notFailedTemplate: {}
+
+  - it: accepts a later release candidate
+    set:
+      image.tag: v0.8.0-rc1
+    asserts:
+      - template: templates/deployment-api.yaml
+        notFailedTemplate: {}
+
+  - it: leaves a tag that isn't a release version alone
+    set:
+      image.tag: hotfix-auth
+    asserts:
+      - template: templates/deployment-api.yaml
+        notFailedTemplate: {}
+
+  - it: leaves the worker's pin alone, since it always read the parts
+    set:
+      worker.image.tag: v0.7.0
+    asserts:
+      - template: templates/deployment-api.yaml
+        notFailedTemplate: {}
+
+  - it: renders with no pin
+    asserts:
+      - template: templates/deployment-api.yaml
+        notFailedTemplate: {}
+
+  - it: leaves web and Cerbos pins alone, since neither reads the database
+    set:
+      web.image.tag: v0.7.0
+      cerbos.image.tag: v0.7.0
+    asserts:
+      - template: templates/deployment-api.yaml
+        notFailedTemplate: {}
+
+  - it: accepts a release candidate of v0.7.2, which carries the change
+    set:
+      image.tag: v0.7.2-rc1
+    asserts:
+      - template: templates/deployment-api.yaml
+        notFailedTemplate: {}
+
+  - it: compares versions as numbers, not text
+    set:
+      image.tag: v0.10.0
+    asserts:
+      - template: templates/deployment-api.yaml
+        notFailedTemplate: {}

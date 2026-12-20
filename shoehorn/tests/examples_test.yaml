@@ -1,0 +1,128 @@
+suite: every example values file installs images that exist
+# The docs tell customers to copy the example closest to their setup. The
+# production example asked for docker.io/shoehorn-api (no such image), stock
+# postgres:18 (no pgaudit, which the chart always preloads) and a v0.5.21 tag
+# under a 0.7 chart (#899). Each example is rendered here with its
+# placeholders filled in, the way a customer would, and an appVersion no
+# example can have hard-coded: every service must come from
+# shoehorned/shoehorn-* at that version.
+templates:
+  - templates/deployment-api.yaml
+  - templates/deployment-web.yaml
+  - templates/deployment-worker.yaml
+  - templates/deployment-crawler.yaml
+  - templates/deployment-forge.yaml
+  - templates/deployment-cerbos.yaml
+  - templates/statefulset-postgresql.yaml
+  # Included by the deployments for their config checksums.
+  - templates/configmap-backend.yaml
+  - templates/configmap-cerbos.yaml
+chart:
+  appVersion: 9.9.9
+release:
+  name: shoehorn
+  namespace: shoehorn
+set:
+  global.domain: idp.acme.test
+  auth.zitadel.projectId: "100000000000000001"
+  auth.zitadel.clientId: "100000000000000002"
+  auth.zitadel.externalUrl: https://acme.zitadel.cloud
+  auth.okta.domain: acme.okta.com
+  auth.okta.clientId: 0oa1example
+tests:
+  - it: values-production.yaml
+    values:
+      - ../examples/values-production.yaml
+    asserts: &serviceImages
+      - template: templates/deployment-api.yaml
+        equal:
+          path: spec.template.spec.containers[?(@.name == "api")].image
+          value: docker.io/shoehorned/shoehorn-api:v9.9.9
+      - template: templates/deployment-api.yaml
+        equal:
+          path: spec.template.spec.initContainers[?(@.name == "migrate")].image
+          value: docker.io/shoehorned/shoehorn-api:v9.9.9
+      - template: templates/deployment-web.yaml
+        equal:
+          path: spec.template.spec.containers[0].image
+          value: docker.io/shoehorned/shoehorn-web:v9.9.9
+      - template: templates/deployment-worker.yaml
+        equal:
+          path: spec.template.spec.containers[0].image
+          value: docker.io/shoehorned/shoehorn-worker:v9.9.9
+      - template: templates/deployment-crawler.yaml
+        equal:
+          path: spec.template.spec.containers[0].image
+          value: docker.io/shoehorned/shoehorn-crawler:v9.9.9
+      - template: templates/deployment-forge.yaml
+        equal:
+          path: spec.template.spec.containers[0].image
+          value: docker.io/shoehorned/shoehorn-forge:v9.9.9
+      - template: templates/deployment-cerbos.yaml
+        equal:
+          path: spec.template.spec.containers[0].image
+          value: docker.io/shoehorned/shoehorn-cerbos:v9.9.9
+      # The chart always preloads pgaudit, so the bundled database must be
+      # Shoehorn's image, which has it.
+      - template: templates/statefulset-postgresql.yaml
+        documentSelector:
+          path: kind
+          value: StatefulSet
+        matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^docker\.io/shoehorned/shoehorn-postgres:v[0-9.]+-pgaudit-
+  - it: values-production-tls.yaml
+    values:
+      - ../examples/values-production-tls.yaml
+    asserts: *serviceImages
+  - it: values-minimal.yaml
+    values:
+      - ../examples/values-minimal.yaml
+    asserts: *serviceImages
+  - it: values-okta.yaml
+    values:
+      - ../examples/values-okta.yaml
+    asserts: *serviceImages
+  - it: values-entraid.yaml
+    values:
+      - ../examples/values-entraid.yaml
+    asserts: *serviceImages
+  - it: values-keycloak.yaml
+    values:
+      - ../examples/values-keycloak.yaml
+    asserts: *serviceImages
+  - it: values-eso-vault.yaml
+    values:
+      - ../examples/values-eso-vault.yaml
+    asserts: *serviceImages
+  - it: values-external-db.yaml
+    values:
+      - ../examples/values-external-db.yaml
+    asserts:
+      - template: templates/deployment-api.yaml
+        equal:
+          path: spec.template.spec.containers[?(@.name == "api")].image
+          value: docker.io/shoehorned/shoehorn-api:v9.9.9
+      - template: templates/deployment-web.yaml
+        equal:
+          path: spec.template.spec.containers[0].image
+          value: docker.io/shoehorned/shoehorn-web:v9.9.9
+      - template: templates/deployment-worker.yaml
+        equal:
+          path: spec.template.spec.containers[0].image
+          value: docker.io/shoehorned/shoehorn-worker:v9.9.9
+      - template: templates/deployment-crawler.yaml
+        equal:
+          path: spec.template.spec.containers[0].image
+          value: docker.io/shoehorned/shoehorn-crawler:v9.9.9
+      - template: templates/deployment-forge.yaml
+        equal:
+          path: spec.template.spec.containers[0].image
+          value: docker.io/shoehorned/shoehorn-forge:v9.9.9
+      - template: templates/deployment-cerbos.yaml
+        equal:
+          path: spec.template.spec.containers[0].image
+          value: docker.io/shoehorned/shoehorn-cerbos:v9.9.9
+      - template: templates/statefulset-postgresql.yaml
+        hasDocuments:
+          count: 0

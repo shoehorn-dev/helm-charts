@@ -292,6 +292,17 @@ shoehorn_user
 {{- end -}}
 {{- end }}
 
+{{/*
+The sslmode the services and the migrate step connect with.
+*/}}
+{{- define "shoehorn.postgresql.sslMode" -}}
+{{- if .Values.postgresql.tls.enabled -}}
+{{- .Values.postgresql.tls.sslMode | default "require" -}}
+{{- else -}}
+disable
+{{- end -}}
+{{- end }}
+
 {{- define "shoehorn.postgresql.port" -}}
 {{- if .Values.postgresql.external.enabled -}}
 {{- .Values.postgresql.external.port -}}
@@ -476,6 +487,20 @@ Validate required plain values at template render time.
 Each *SecretRef is validated by the shoehorn.secretRef helper itself when called.
 */}}
 {{- define "shoehorn.validateValues" -}}
+{{- /*
+The api, crawler and forge get their database settings as separate values
+(DB_HOST and the other DB_* settings), which Shoehorn reads from v0.7.2. An
+older pinned image would crash-loop asking for DATABASE_URL, so refuse it here.
+Only release versions are checked; a tag like hotfix-auth is the operator's call.
+*/ -}}
+{{- range $name := list "api" "crawler" "forge" -}}
+{{- $pinned := toString (dig "image" "tag" "" (index $.Values $name) | default $.Values.image.tag) -}}
+{{- if regexMatch "^v?[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$" $pinned -}}
+{{- if semverCompare "<0.7.2-0" (trimPrefix "v" $pinned) -}}
+{{- fail (printf "\n\n%s runs %s, older than v0.7.2. This chart gives the services their database settings as separate values, which Shoehorn reads from v0.7.2. Remove image.tag (and %s.image.tag) to run the version the chart installs, or set it to v0.7.2 or later." $name $pinned $name) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- if not .Values.global.domain -}}
   {{- fail "\n\nglobal.domain is required. Set it to the hostname customers will use to reach Shoehorn on your infra (e.g. idp.acme.internal). Pass --set global.domain=YOUR_DOMAIN or override it in your values file." -}}
 {{- else if eq .Values.global.domain "idp.example.com" -}}
