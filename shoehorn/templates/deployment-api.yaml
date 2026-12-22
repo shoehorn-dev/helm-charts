@@ -81,6 +81,13 @@ spec:
           value: "api"
         - name: HTTP_PORT
           value: {{ .Values.api.env.HTTP_PORT | quote }}
+        # Go sets no memory limit from the container on its own. The API sets its Go memory
+        # limit to 90% of this and budgets addon runs from it. GOMEMLIMIT in api.env wins.
+        - name: CONTAINER_MEMORY_LIMIT_BYTES
+          valueFrom:
+            resourceFieldRef:
+              containerName: api
+              resource: limits.memory
 
         # Database. DB_PASSWORD must come before DATABASE_URL so $(DB_PASSWORD) expands.
         {{- include "shoehorn.secretRef" (dict "env" "DB_PASSWORD" "ref" .Values.postgresql.passwordSecretRef "root" .) | nindent 8 }}
