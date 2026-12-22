@@ -59,6 +59,14 @@
    Port-forward is fine for inspecting pod and API health, but the login
    flow will not complete over http://localhost.
 {{- end }}
+{{- if or .Values.api.autoscaling.enabled (gt (int .Values.replicaCount.api) 1) }}
+
+ Addons and API replicas
+
+   Your values allow more than one API replica. If you use addons, set
+   replicaCount.api=1 and api.autoscaling.enabled=false: a change to an
+   addon reaches only the API pod that got the request.
+{{- end }}
 
  Operate
 

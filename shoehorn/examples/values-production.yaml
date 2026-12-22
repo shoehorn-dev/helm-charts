@@ -67,6 +67,7 @@ ingressRoute:
 
 # Replica counts - 2 for redundancy and zero-downtime rolling updates
 replicaCount:
+  # Using addons? Set 1 and turn api.autoscaling off (README, "Addons and API replicas")
   api: 2
   web: 2
   worker: 2

@@ -108,6 +108,8 @@ registryCredentials:
   existingDockerConfigJson: ""
 
 replicaCount:
+  # Keep api at 1 (and api.autoscaling off) if you use addons: a change to an
+  # addon reaches only the API pod that got the request.
   api: 1
   web: 1
   worker: 1

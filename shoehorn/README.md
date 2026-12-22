@@ -429,6 +429,10 @@ The API runs addon code. Its containers get a read-only root filesystem, and its
 
 If a sidecar in the API pod reads the token, set `api.automountServiceAccountToken: true`. The Vault Agent injector does, and it refuses a pod without one. Linkerd's default setup mounts its own token and needs no change.
 
+### Addons and API replicas
+
+If you use addons, keep `replicaCount.api` at `1` and `api.autoscaling.enabled` at `false`. Each API pod keeps its own copy of the loaded addons, so installing, configuring or disabling an addon changes only the pod that got the request. The other pods follow when they restart. From Shoehorn v0.8.0 the API logs a warning when it has addons loaded and sees another API pod for three minutes. Without addons, run as many API pods as you like.
+
 ### cert-manager bundling is unsupported
 
 `certManager.install: true` exists in `values.yaml` but doesn't work reliably: Helm validates the chart's `Certificate` and `ClusterIssuer` manifests against the API server before applying them, and cert-manager CRDs from the same release aren't registered yet at validation time.
