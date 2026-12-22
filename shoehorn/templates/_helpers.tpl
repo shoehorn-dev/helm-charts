@@ -74,6 +74,26 @@ Create the name of the service account to use
 {{- end }}
 
 {{/*
+A service's pod or container security context: the chart-wide one with the
+service's own keys on top.
+Usage: include "shoehorn.securityContext" (dict "root" . "component" .Values.worker "key" "securityContext")
+*/}}
+{{- define "shoehorn.securityContext" -}}
+{{- $own := get .component .key | default dict -}}
+{{- toYaml (mergeOverwrite (deepCopy (get .root.Values .key | default dict)) $own) -}}
+{{- end }}
+
+{{/*
+The API's container security context. The API runs addon code, so its root
+filesystem is read-only unless api.securityContext says otherwise, also when an
+upgrade's reused values lack the key.
+*/}}
+{{- define "shoehorn.api.securityContext" -}}
+{{- $own := mergeOverwrite (dict "readOnlyRootFilesystem" true) (deepCopy (.Values.api.securityContext | default dict)) -}}
+{{- include "shoehorn.securityContext" (dict "root" . "component" (dict "securityContext" $own) "key" "securityContext") -}}
+{{- end }}
+
+{{/*
 Component labels
 */}}
 {{- define "shoehorn.componentLabels" -}}

@@ -586,6 +586,7 @@
     "api": {
       "allOf": [
         { "$ref": "#/$defs/serviceConfig" },
+        { "$ref": "#/$defs/podSecurity" },
         {
           "properties": {
             "terminationGracePeriodSeconds": {
@@ -599,9 +600,9 @@
     },
     "web": { "$ref": "#/$defs/serviceConfig" },
     "search": { "$ref": "#/$defs/serviceConfig" },
-    "worker": { "$ref": "#/$defs/serviceConfig" },
-    "crawler": { "$ref": "#/$defs/serviceConfig" },
-    "forge": { "$ref": "#/$defs/serviceConfig" },
+    "worker": { "allOf": [{ "$ref": "#/$defs/serviceConfig" }, { "$ref": "#/$defs/podSecurity" }] },
+    "crawler": { "allOf": [{ "$ref": "#/$defs/serviceConfig" }, { "$ref": "#/$defs/podSecurity" }] },
+    "forge": { "allOf": [{ "$ref": "#/$defs/serviceConfig" }, { "$ref": "#/$defs/podSecurity" }] },
     "postgresql": {
       "type": "object",
       "description": "PostgreSQL database configuration",
@@ -862,6 +863,23 @@
         "definitionUrl": { "type": "string" }
       },
       "additionalProperties": { "type": "string" }
+    },
+    "podSecurity": {
+      "type": "object",
+      "properties": {
+        "automountServiceAccountToken": {
+          "type": "boolean",
+          "description": "Mount a Kubernetes API token in this service's pod. False for the API by default; the others follow the service account."
+        },
+        "podSecurityContext": {
+          "$ref": "#/properties/podSecurityContext",
+          "description": "Keys that win over the chart-wide podSecurityContext for this service"
+        },
+        "securityContext": {
+          "$ref": "#/properties/securityContext",
+          "description": "Keys that win over the chart-wide securityContext for this service"
+        }
+      }
     },
     "serviceConfig": {
       "type": "object",

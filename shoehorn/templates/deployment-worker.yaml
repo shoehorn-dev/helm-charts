@@ -24,8 +24,11 @@ spec:
     spec:
       {{- include "shoehorn.imagePullSecrets" . | nindent 6 }}
       serviceAccountName: {{ include "shoehorn.serviceAccountName" . }}
+      {{- if hasKey .Values.worker "automountServiceAccountToken" }}
+      automountServiceAccountToken: {{ .Values.worker.automountServiceAccountToken }}
+      {{- end }}
       securityContext:
-        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+        {{- include "shoehorn.securityContext" (dict "root" . "component" .Values.worker "key" "podSecurityContext") | nindent 8 }}
       initContainers:
       # Reachability only. The worker waits for the schema version itself.
       - name: wait-for-postgresql
@@ -40,7 +43,7 @@ spec:
       containers:
       - name: worker
         securityContext:
-          {{- toYaml .Values.securityContext | nindent 12 }}
+          {{- include "shoehorn.securityContext" (dict "root" . "component" .Values.worker "key" "securityContext") | nindent 12 }}
         image: {{ include "shoehorn.componentImage" (dict "component" .Values.worker "Values" .Values "Chart" .Chart) }}
         imagePullPolicy: {{ .Values.image.pullPolicy }}
         ports:

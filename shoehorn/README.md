@@ -414,6 +414,21 @@ meilisearch:
 
 ## Operational notes
 
+### Pod security per service
+
+`podSecurityContext` and `securityContext` apply to the api, worker, crawler and forge pods. Each of those services also takes its own `podSecurityContext`, `securityContext` and `automountServiceAccountToken`. Keys you set on a service win over the chart-wide ones:
+
+```yaml
+worker:
+  automountServiceAccountToken: false
+  securityContext:
+    readOnlyRootFilesystem: true
+```
+
+The API runs addon code. Its containers get a read-only root filesystem, and its pod gets no Kubernetes API token. The API uses neither. A chart-wide `readOnlyRootFilesystem: false` doesn't change the API; set `api.securityContext.readOnlyRootFilesystem` for that.
+
+If a sidecar in the API pod reads the token, set `api.automountServiceAccountToken: true`. The Vault Agent injector does, and it refuses a pod without one. Linkerd's default setup mounts its own token and needs no change.
+
 ### cert-manager bundling is unsupported
 
 `certManager.install: true` exists in `values.yaml` but doesn't work reliably: Helm validates the chart's `Certificate` and `ClusterIssuer` manifests against the API server before applying them, and cert-manager CRDs from the same release aren't registered yet at validation time.

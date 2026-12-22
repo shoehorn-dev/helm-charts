@@ -212,6 +212,14 @@ api:
   # takes about 10s to flush events, metrics and traces. Keep it at 45 or more;
   # Kubernetes' default grace period is 30s.
   terminationGracePeriodSeconds: 45
+  # The API runs addon code, so its root filesystem is read-only and its pod
+  # gets no Kubernetes API token. The API needs neither. Set the token to true
+  # if a sidecar in the pod reads it, such as the Vault Agent injector.
+  automountServiceAccountToken: false
+  # Keys set here win over the chart-wide securityContext, for every container
+  # in the API pod. api.podSecurityContext does the same for podSecurityContext.
+  securityContext:
+    readOnlyRootFilesystem: true
   annotations: {}
     # team: "platform-team"
     # repositoryUrl: "https://github.com/org/shoehorn-api"
@@ -840,6 +848,10 @@ serviceAccount:
   annotations: {}
   name: ""
 
+# podSecurityContext and securityContext apply to api, worker, crawler and forge.
+# Each of them also takes its own podSecurityContext, securityContext and
+# automountServiceAccountToken, for example worker.securityContext; the keys you
+# set there win over these.
 podSecurityContext:
   fsGroup: 1000
   runAsNonRoot: true
