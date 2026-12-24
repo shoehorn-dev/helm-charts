@@ -206,6 +206,23 @@ notifications:
   #     name: shoehorn-notif-secrets
   #     key: slack-prod
 
+# Addons run in the API. These settings hold for the whole install.
+addons:
+  # false: no addon code runs. Installed addons keep their config, secrets and
+  # entities, and start again when you set it back to true.
+  enabled: true
+  # Hosts on your private network that addons may call, such as a self-hosted
+  # GitLab or Jira. Host names only; *.corp.example covers every subdomain. The
+  # addon's manifest has to list the host too. Every other private address is
+  # refused, and loopback and cloud metadata always are.
+  privateHosts: []
+  # - gitlab.corp.example
+  # The most an addon gets when its manifest asks for more than the defaults
+  # (64 MB, 5 seconds, 120 requests).
+  maxMemoryMb: 128        # memory for one run, 32 to 512
+  maxRouteSeconds: 30     # time for one route or webhook call, 1 to 30
+  maxHttpPerMinute: 300   # HTTP requests one addon makes a minute, 1 to 3000
+
 # API Gateway
 api:
   name: api

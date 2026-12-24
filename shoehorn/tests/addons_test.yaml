@@ -1,0 +1,105 @@
+suite: addon settings
+templates:
+  - templates/configmap-backend.yaml
+  - templates/NOTES.txt
+release:
+  name: test-release
+  namespace: test-ns
+set:
+  image.tag: 0.0.0-test
+  global.domain: example.com
+  auth.provider: zitadel
+  auth.zitadel.projectId: test
+  auth.zitadel.clientId: test
+  auth.zitadel.externalUrl: https://example.test
+  secret.defaultName: shoehorn-shared
+tests:
+  - it: turns addons on with the platform's ceilings and no private hosts
+    template: templates/configmap-backend.yaml
+    asserts:
+      - equal: { path: data.ADDONS_ENABLED, value: "true" }
+      - equal: { path: data.ADDONS_MAX_MEMORY_MB, value: "128" }
+      - equal: { path: data.ADDONS_MAX_ROUTE_SECONDS, value: "30" }
+      - equal: { path: data.ADDONS_MAX_HTTP_PER_MINUTE, value: "300" }
+      - notExists: { path: data.ADDONS_PRIVATE_HOSTS }
+
+  # false must reach the API: a template that tests the value with "if" drops it.
+  - it: turns addons off
+    template: templates/configmap-backend.yaml
+    set:
+      addons.enabled: false
+    asserts:
+      - equal: { path: data.ADDONS_ENABLED, value: "false" }
+
+  # Helm prints a number set from a values file as a float: 1e+03.
+  - it: passes the operator's values
+    template: templates/configmap-backend.yaml
+    set:
+      addons.privateHosts: [gitlab.corp.example, "*.tools.corp.example"]
+      addons.maxMemoryMb: 256
+      addons.maxRouteSeconds: 10
+      addons.maxHttpPerMinute: 3000
+    asserts:
+      - equal: { path: data.ADDONS_PRIVATE_HOSTS, value: "gitlab.corp.example,*.tools.corp.example" }
+      - equal: { path: data.ADDONS_MAX_MEMORY_MB, value: "256" }
+      - equal: { path: data.ADDONS_MAX_ROUTE_SECONDS, value: "10" }
+      - equal: { path: data.ADDONS_MAX_HTTP_PER_MINUTE, value: "3000" }
+
+  - it: refuses values the API would refuse
+    template: templates/configmap-backend.yaml
+    set:
+      addons.maxMemoryMb: 1024
+    asserts:
+      - failedTemplate:
+          errorPattern: maxMemoryMb
+
+  - it: refuses an IP range as a private host
+    template: templates/configmap-backend.yaml
+    set:
+      addons.privateHosts: [10.0.0.0/8]
+    asserts:
+      - failedTemplate:
+          errorPattern: privateHosts
+
+  - it: refuses a misspelled key
+    template: templates/configmap-backend.yaml
+    set:
+      addons.enable: false
+    asserts:
+      - failedTemplate:
+          errorPattern: addons
+
+  - it: says to run one API replica when addons are on
+    template: templates/NOTES.txt
+    set:
+      replicaCount.api: 2
+    asserts:
+      - matchRegexRaw:
+          pattern: Addons and API replicas
+
+  - it: says nothing about replicas when addons are off
+    template: templates/NOTES.txt
+    set:
+      replicaCount.api: 2
+      addons.enabled: false
+    asserts:
+      - notMatchRegexRaw:
+          pattern: Addons and API replicas
+
+  # helm upgrade --reuse-values brings the old release's values, without the addons block.
+  - it: renders without the addons block, leaving the settings to the API
+    template: templates/configmap-backend.yaml
+    set:
+      addons: null
+    asserts:
+      - notExists: { path: data.ADDONS_ENABLED }
+      - notExists: { path: data.ADDONS_MAX_MEMORY_MB }
+
+  - it: still says to run one API replica without the addons block
+    template: templates/NOTES.txt
+    set:
+      addons: null
+      replicaCount.api: 2
+    asserts:
+      - matchRegexRaw:
+          pattern: Addons and API replicas

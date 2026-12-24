@@ -220,6 +220,11 @@ Key parameters:
 | `redpanda.topicRetentionBytes` | Topic retention cap per partition, bytes | `134217728` |
 | `redpanda.developerMode` | Run Redpanda in developer mode (no fsync) | `false` |
 | `smtp.enabled` | SMTP delivery | `false` |
+| `addons.enabled` | Whether [addons](#addons) run | `true` |
+| `addons.privateHosts` | Hosts on your private network that addons may call | `[]` |
+| `addons.maxMemoryMb` | Most memory one addon run may use, 32 to 512 | `128` |
+| `addons.maxRouteSeconds` | Longest an addon route or webhook call may take, 1 to 30 | `30` |
+| `addons.maxHttpPerMinute` | Most HTTP requests one addon may make a minute, 1 to 3000 | `300` |
 | `global.tracing.enabled` | OpenTelemetry tracing | `false` |
 | `global.tracing.otlpEndpoint` | OTLP gRPC endpoint of your collector | `""` |
 | `global.tracing.caSecretRef` | Secret `name` and `key` holding the PEM CA that signed the collector's certificate. Needed outside development unless `global.mtls.enabled` and the mesh CA signed it | unset |
@@ -428,6 +433,23 @@ worker:
 The API runs addon code. Its containers get a read-only root filesystem, and its pod gets no Kubernetes API token. The API uses neither. A chart-wide `readOnlyRootFilesystem: false` doesn't change the API; set `api.securityContext.readOnlyRootFilesystem` for that.
 
 If a sidecar in the API pod reads the token, set `api.automountServiceAccountToken: true`. The Vault Agent injector does, and it refuses a pod without one. Linkerd's default setup mounts its own token and needs no change.
+
+### Addons
+
+Needs Shoehorn v0.8.0.
+
+Set `addons.enabled: false` to run Shoehorn without addon code. Installed addons keep their config, secrets and entities, and start again when you set it back to `true`. Publishing and installing addons is refused in the meantime.
+
+Addons can't call private addresses. To let them reach a self-hosted tool, name its host:
+
+```yaml
+addons:
+  privateHosts:
+    - gitlab.corp.example
+    - "*.tools.corp.example"
+```
+
+The addon's manifest has to list the host too, and calls are HTTPS only. If the host's certificate comes from your own CA, mount the CA file into `/etc/ssl/certs` with `extraVolumes` and `extraVolumeMounts`. Loopback, link-local and cloud metadata addresses stay blocked. Addon calls don't use an egress proxy.
 
 ### Addons and API replicas
 
