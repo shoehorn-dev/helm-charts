@@ -320,6 +320,26 @@ crawler:
   env:
     GRPC_PORT: "9086"
     HTTP_PORT: "8086"
+  # Reads the public security advisories of the third-party software running in
+  # your clusters (api.github.com and kubernetes.io only) every 6 hours.
+  advisories:
+    enabled: true
+    # http or https proxy for every advisory call, the GitHub App's token for
+    # them included: an http(s) URL with a host and an optional port. The pod's
+    # HTTPS_PROXY isn't used for them. This is stored in plain text in the
+    # Deployment, so it can't hold a password: for a proxy that needs one, put
+    # the whole URL in a Secret and set httpsProxySecretRef instead.
+    httpsProxy: ""
+    # Secret key holding the proxy URL. Takes the place of httpsProxy when key
+    # is set.
+    httpsProxySecretRef:
+      name: ""              # defaults to secret.defaultName
+      key: ""
+    # PEM CA bundle for a proxy that re-signs TLS. Mounted into the crawler
+    # only, at a fixed path the chart sets as ADVISORIES_CA_FILE.
+    caSecretRef:
+      name: ""              # defaults to secret.defaultName
+      key: ""               # key holding the PEM CA, e.g. ca.crt
   livenessProbe:
     httpGet: { path: /healthz, port: 8086 }
     initialDelaySeconds: 20

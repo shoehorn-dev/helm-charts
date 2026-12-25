@@ -133,10 +133,11 @@ Two workflows:
 | `KEYCLOAK_CLIENT_SECRET` | `auth.keycloak.clientSecretRef` | Required when `auth.provider=keycloak` |
 | `KEYCLOAK_ADMIN_CLIENT_SECRET` | `auth.keycloak.adminClientSecretRef` | Optional, for Keycloak orgdata sync |
 | `UPCLOUD_TOKEN` | `cloudProviders.upcloud.tokenSecretRef` | Required when `cloudProviders.upcloud.enabled` |
+| `ADVISORIES_HTTPS_PROXY` | `crawler.advisories.httpsProxySecretRef` | Optional. The advisory proxy URL, when it carries a password. Takes the place of `crawler.advisories.httpsProxy` |
 | `SMTP_PASSWORD` | `smtp.passwordSecretRef` | Required when `smtp.enabled` |
 | `NOTIFICATIONS_SECRET_<NAME>` | `notifications.secrets[].secretRef` | One per entry, referenced from a subscription as `secret://<name>` |
 
-`global.tracing.caSecretRef` uses the same `name`/`key` shape, but the CA is mounted as a file instead of an env var.
+`global.tracing.caSecretRef` and `crawler.advisories.caSecretRef` use the same `name`/`key` shape, but the CA is mounted as a file instead of an env var.
 
 Public identifiers (`auth.github.appId`, `auth.github.installationId`, `auth.zitadel.projectId`, `auth.zitadel.clientId`) are plain values, not Secret references.
 
@@ -221,6 +222,10 @@ Key parameters:
 | `global.tracing.caSecretRef` | Secret `name` and `key` holding the PEM CA that signed the collector's certificate. Needed outside development unless `global.mtls.enabled` and the mesh CA signed it | unset |
 | `global.mtls.enabled` | gRPC mTLS between services | `false` |
 | `auth.orgdata.enabled` | Sync users and teams from IdPs | `false` |
+| `crawler.advisories.enabled` | Read the public security advisories of the third-party software running in your clusters (`api.github.com` and `kubernetes.io`, every 6 hours). `false` turns every call off and clears what earlier reads stored | `true` |
+| `crawler.advisories.httpsProxy` | http or https proxy for every advisory call, the GitHub App's token for them included: a URL with a host name or IPv4 address and an optional port, such as `http://proxy.example.com:3128`. The pod's `HTTPS_PROXY` isn't used for them. Stored in plain text in the Deployment, so the chart refuses one with a password: set `httpsProxySecretRef` instead | `""` |
+| `crawler.advisories.httpsProxySecretRef` | Secret `name` and `key` holding the proxy URL. Takes the place of `httpsProxy` when `key` is set. The crawler reads it at start, so restart it after you change the Secret | unset |
+| `crawler.advisories.caSecretRef` | Secret `name` and `key` holding a PEM CA bundle, for a proxy that re-signs TLS. Mounted into the crawler only | unset |
 
 Each service block (`api`, `web`, `worker`, `crawler`, `forge`) accepts `image`, `resources`, `autoscaling`, `annotations`, and its probes; all but `web` also take `logLevel`. Replica counts live in one place, `replicaCount.<service>`.
 

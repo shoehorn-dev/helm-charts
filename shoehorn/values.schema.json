@@ -600,7 +600,31 @@
     "web": { "$ref": "#/$defs/serviceConfig" },
     "search": { "$ref": "#/$defs/serviceConfig" },
     "worker": { "$ref": "#/$defs/serviceConfig" },
-    "crawler": { "$ref": "#/$defs/serviceConfig" },
+    "crawler": {
+      "allOf": [{ "$ref": "#/$defs/serviceConfig" }],
+      "properties": {
+        "advisories": {
+          "type": "object",
+          "description": "Reads the public security advisories of third-party software running in connected clusters.",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean", "default": true },
+            "httpsProxy": {
+              "type": "string",
+              "description": "http or https proxy for every advisory call, the GitHub App's token for them included: an http(s) URL with a host name or IPv4 address and an optional port, the form the crawler accepts. The pod's HTTPS_PROXY isn't used for them. Stored in plain text in the Deployment, so it can't hold a password: a proxy that needs one goes in a Secret, named by httpsProxySecretRef."
+            },
+            "httpsProxySecretRef": {
+              "$ref": "#/$defs/secretKeyRef",
+              "description": "Secret key holding the proxy URL, for a proxy that needs a password. Takes the place of httpsProxy when key is set."
+            },
+            "caSecretRef": {
+              "$ref": "#/$defs/secretKeyRef",
+              "description": "Secret key holding a PEM CA bundle, for a proxy that re-signs TLS. Mounted into the crawler only, as ADVISORIES_CA_FILE."
+            }
+          }
+        }
+      }
+    },
     "forge": { "$ref": "#/$defs/serviceConfig" },
     "postgresql": {
       "type": "object",
