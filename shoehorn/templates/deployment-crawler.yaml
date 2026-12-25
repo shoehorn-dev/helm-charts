@@ -135,10 +135,8 @@ spec:
           value: /var/secrets/github/private-key
         {{- end }}
 
-        # Infrastructure advisory crawl. A proxy URL with a password comes from
-        # httpsProxySecretRef, which wins when its key is set; the CA comes from
-        # caSecretRef, mounted at a fixed path (_advisories.tpl).
-        {{- /* The values.yaml defaults when an upgrade's reused values lack the block or a key; an explicit false still wins */}}
+        # Infrastructure advisories
+        {{- /* enabled defaults to true on --reuse-values */}}
         {{- $advisories := .Values.crawler.advisories | default dict }}
         - name: ADVISORIES_ENABLED
           value: {{ ternary $advisories.enabled true (hasKey $advisories "enabled") | quote }}

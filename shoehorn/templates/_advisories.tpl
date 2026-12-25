@@ -1,8 +1,5 @@
 {{/*
-CA for advisory reads (crawler.advisories.caSecretRef), for a proxy that
-re-signs TLS. Mounted into the crawler only, which makes the calls, at a fixed
-path it reads from ADVISORIES_CA_FILE. A release whose values lack the block
-(an upgrade with --reuse-values) mounts nothing.
+CA for advisory reads. The block can be missing on --reuse-values upgrades.
 */}}
 {{- define "shoehorn.advisoriesCaConfigured" -}}
 {{- $advisories := .Values.crawler.advisories | default dict -}}
@@ -15,9 +12,7 @@ path it reads from ADVISORIES_CA_FILE. A release whose values lack the block
 {{- end }}
 
 {{/*
-The plain proxy URL, refused unless it's the form the crawler accepts. Checked
-here and not in values.schema.json: a schema error quotes the refused value, and
-this one can hold a password. Never print the value in the message.
+Checked here, not in the schema: a schema error would print a password in the URL.
 */}}
 {{- define "shoehorn.advisoriesHttpsProxy" -}}
 {{- $proxy := get (.Values.crawler.advisories | default dict) "httpsProxy" | default "" | toString -}}

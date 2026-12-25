@@ -87,8 +87,6 @@ tests:
       - notExists:
           path: spec.template.spec.volumes[?(@.name == "advisories-ca")]
 
-  # A proxy URL with a password belongs in a Secret, not in the Deployment
-  # spec, where anyone who can read Deployments sees it.
   - it: takes the proxy from a Secret when httpsProxySecretRef is set
     set:
       crawler.advisories.httpsProxySecretRef:
@@ -121,8 +119,7 @@ tests:
                 name: shoehorn-shared
                 key: https-proxy
 
-  # As with every *SecretRef, a ref with a key is what's used: the Secret wins
-  # and the plain value isn't rendered anywhere.
+  # The Secret wins; the plain value isn't rendered.
   - it: uses the Secret, not httpsProxy, when both are set
     set:
       crawler.advisories.httpsProxy: http://proxy.example.com:3128
@@ -142,8 +139,7 @@ tests:
       - notExists:
           path: spec.template.spec.containers[0].env[?(@.name == "ADVISORIES_HTTPS_PROXY")].value
 
-  # helm upgrade --reuse-values keeps the old release's values, which have no
-  # crawler.advisories at all: the defaults must still render (R69).
+  # --reuse-values from a chart without the block.
   - it: renders the crawler's advisory defaults when an upgrade's values lack the block
     set:
       crawler.advisories: null
@@ -176,8 +172,6 @@ tests:
             name: ADVISORIES_ENABLED
             value: "true"
 
-  # A block that holds only enabled: false keeps the crawl off, and the keys it
-  # lacks render empty.
   - it: keeps an explicit false when the block holds only enabled
     set:
       crawler.advisories.enabled: false
@@ -213,8 +207,6 @@ tests:
             name: ADVISORIES_CA_FILE
             value: ""
 
-  # A typo would otherwise pass silently, and the reads would go direct and
-  # fail behind a firewall.
   - it: refuses an unknown key under crawler.advisories
     set:
       crawler.advisories.httpProxy: http://proxy.example.com:3128
@@ -231,8 +223,6 @@ tests:
       - failedTemplate:
           errorPattern: "nmae"
 
-  # A values file that nulls the ref, as a reused values set from an older
-  # chart would lack it, renders the plain value instead of failing.
   - it: keeps httpsProxy when the ref is null
     set:
       crawler.advisories.httpsProxy: http://proxy.example.com:3128
@@ -259,9 +249,6 @@ tests:
       - notExists:
           path: spec.template.spec.containers[0].env[?(@.name == "ADVISORIES_HTTPS_PROXY")].valueFrom
 
-  # CFG MEDIUM-2: the CA is a Secret key the chart mounts on the crawler at a
-  # fixed path, as every other CA in the chart, so no path has to line up with
-  # a volume by hand.
   - it: mounts the CA from its Secret and points ADVISORIES_CA_FILE at it
     set:
       crawler.advisories.caSecretRef:
@@ -341,7 +328,7 @@ tests:
       - notExists:
           path: spec.template.spec.volumes[?(@.name == "advisories-ca")]
 
-  # helm upgrade --reuse-values from a chart without the block: no CA volume.
+  # --reuse-values from a chart without the block.
   - it: mounts no CA when an upgrade's values lack the block
     set:
       crawler.advisories: null
@@ -352,7 +339,6 @@ tests:
       - notExists:
           path: spec.template.spec.containers[0].volumeMounts[?(@.name == "advisories-ca")]
 
-  # The path key is gone: the strict schema says so rather than ignoring it.
   - it: refuses caFile, which caSecretRef replaced
     set:
       crawler.advisories.caFile: /etc/ssl/corp/ca.pem
@@ -361,10 +347,7 @@ tests:
       - failedTemplate:
           errorPattern: "caFile"
 
-  # CFG LOW-1: the chart refuses at install a proxy the crawler would refuse at
-  # start: an http or https URL with a host and an optional port. A password
-  # goes in httpsProxySecretRef, never in the Deployment spec. A template refuses
-  # it, not the schema: a schema error quotes the value, password included.
+  # Refused by the template, not the schema, which would print the password.
   - it: refuses a proxy URL with no scheme
     set:
       crawler.advisories.httpsProxy: proxy.example.com:3128

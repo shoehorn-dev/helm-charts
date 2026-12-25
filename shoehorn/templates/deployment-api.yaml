@@ -309,8 +309,8 @@ spec:
         {{- include "shoehorn.secretRef" (dict "env" (printf "NOTIFICATIONS_SECRET_%s" (.name | upper)) "ref" .secretRef "root" $) | nindent 8 }}
         {{- end }}
 
-        # Infrastructure advisory crawl (the crawler does the reading)
-        {{- /* true when an upgrade's reused values lack the block or the key; an explicit false still wins */}}
+        # Infrastructure advisories
+        {{- /* defaults to true on --reuse-values */}}
         {{- $advisories := .Values.crawler.advisories | default dict }}
         - name: ADVISORIES_ENABLED
           value: {{ ternary $advisories.enabled true (hasKey $advisories "enabled") | quote }}
