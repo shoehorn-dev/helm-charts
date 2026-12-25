@@ -600,7 +600,31 @@
     "web": { "$ref": "#/$defs/serviceConfig" },
     "search": { "$ref": "#/$defs/serviceConfig" },
     "worker": { "$ref": "#/$defs/serviceConfig" },
-    "crawler": { "$ref": "#/$defs/serviceConfig" },
+    "crawler": {
+      "allOf": [{ "$ref": "#/$defs/serviceConfig" }],
+      "properties": {
+        "advisories": {
+          "type": "object",
+          "description": "Reads public CVE advisories from api.github.com and kubernetes.io.",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean", "default": true },
+            "httpsProxy": {
+              "type": "string",
+              "description": "Proxy URL for advisory calls. Use httpsProxySecretRef if it has a password."
+            },
+            "httpsProxySecretRef": {
+              "$ref": "#/$defs/secretKeyRef",
+              "description": "Secret key holding the proxy URL. Wins over httpsProxy."
+            },
+            "caSecretRef": {
+              "$ref": "#/$defs/secretKeyRef",
+              "description": "Secret key holding the PEM CA for a proxy that re-signs TLS."
+            }
+          }
+        }
+      }
+    },
     "forge": { "$ref": "#/$defs/serviceConfig" },
     "postgresql": {
       "type": "object",

@@ -1,0 +1,400 @@
+suite: infrastructure advisory crawl
+templates:
+  - templates/deployment-api.yaml
+  - templates/deployment-crawler.yaml
+  # The checksum/config annotations include the backend ConfigMap.
+  - templates/configmap-backend.yaml
+release:
+  name: test-release
+  namespace: test-ns
+set:
+  # Chart refuses to default to :latest, so component renders need an explicit tag.
+  image.tag: 9.9.9-test
+  global.domain: idp.acme.test
+  auth.provider: zitadel
+  auth.zitadel.projectId: test
+  auth.zitadel.clientId: test
+  auth.zitadel.externalUrl: https://example.test
+  secret.defaultName: shoehorn-shared
+tests:
+  - it: sets the three advisory variables on the crawler by default
+    template: templates/deployment-crawler.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADVISORIES_ENABLED
+            value: "true"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADVISORIES_HTTPS_PROXY
+            value: ""
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADVISORIES_CA_FILE
+            value: ""
+
+  - it: sets ADVISORIES_ENABLED on the api by default
+    template: templates/deployment-api.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADVISORIES_ENABLED
+            value: "true"
+
+  - it: turns the crawl off on the crawler and the api
+    set:
+      crawler.advisories.enabled: false
+    templates:
+      - templates/deployment-api.yaml
+      - templates/deployment-crawler.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADVISORIES_ENABLED
+            value: "false"
+
+  - it: passes the proxy to the crawler only
+    set:
+      crawler.advisories.httpsProxy: http://proxy.example.com:3128
+    templates:
+      - templates/deployment-crawler.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADVISORIES_HTTPS_PROXY
+            value: http://proxy.example.com:3128
+
+  # Asserts on the names alone, so the api can't get either with any value.
+  - it: does not give the api the proxy, from a value or a Secret, or the CA
+    set:
+      crawler.advisories.httpsProxy: http://proxy.example.com:3128
+      crawler.advisories.httpsProxySecretRef.key: https-proxy
+      crawler.advisories.caSecretRef.key: ca.crt
+    template: templates/deployment-api.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "ADVISORIES_HTTPS_PROXY")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "ADVISORIES_CA_FILE")]
+      - notExists:
+          path: spec.template.spec.containers[0].volumeMounts[?(@.name == "advisories-ca")]
+      - notExists:
+          path: spec.template.spec.volumes[?(@.name == "advisories-ca")]
+
+  - it: takes the proxy from a Secret when httpsProxySecretRef is set
+    set:
+      crawler.advisories.httpsProxySecretRef:
+        name: corp-proxy
+        key: url
+    template: templates/deployment-crawler.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADVISORIES_HTTPS_PROXY
+            valueFrom:
+              secretKeyRef:
+                name: corp-proxy
+                key: url
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "ADVISORIES_HTTPS_PROXY")].value
+
+  - it: falls back to secret.defaultName when the proxy ref gives only a key
+    set:
+      crawler.advisories.httpsProxySecretRef.key: https-proxy
+    template: templates/deployment-crawler.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADVISORIES_HTTPS_PROXY
+            valueFrom:
+              secretKeyRef:
+                name: shoehorn-shared
+                key: https-proxy
+
+  # The Secret wins; the plain value isn't rendered.
+  - it: uses the Secret, not httpsProxy, when both are set
+    set:
+      crawler.advisories.httpsProxy: http://proxy.example.com:3128
+      crawler.advisories.httpsProxySecretRef:
+        name: corp-proxy
+        key: url
+    template: templates/deployment-crawler.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADVISORIES_HTTPS_PROXY
+            valueFrom:
+              secretKeyRef:
+                name: corp-proxy
+                key: url
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "ADVISORIES_HTTPS_PROXY")].value
+
+  # --reuse-values from a chart without the block.
+  - it: renders the crawler's advisory defaults when an upgrade's values lack the block
+    set:
+      crawler.advisories: null
+    template: templates/deployment-crawler.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADVISORIES_ENABLED
+            value: "true"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADVISORIES_HTTPS_PROXY
+            value: ""
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADVISORIES_CA_FILE
+            value: ""
+
+  - it: renders the api's ADVISORIES_ENABLED when an upgrade's values lack the block
+    set:
+      crawler.advisories: null
+    template: templates/deployment-api.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADVISORIES_ENABLED
+            value: "true"
+
+  - it: keeps an explicit false when the block holds only enabled
+    set:
+      crawler.advisories.enabled: false
+      crawler.advisories.httpsProxy: null
+      crawler.advisories.httpsProxySecretRef: null
+      crawler.advisories.caSecretRef: null
+    templates:
+      - templates/deployment-api.yaml
+      - templates/deployment-crawler.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADVISORIES_ENABLED
+            value: "false"
+
+  - it: renders an empty proxy and CA file when the block holds only enabled
+    set:
+      crawler.advisories.enabled: false
+      crawler.advisories.httpsProxy: null
+      crawler.advisories.httpsProxySecretRef: null
+      crawler.advisories.caSecretRef: null
+    template: templates/deployment-crawler.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADVISORIES_HTTPS_PROXY
+            value: ""
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADVISORIES_CA_FILE
+            value: ""
+
+  - it: refuses an unknown key under crawler.advisories
+    set:
+      crawler.advisories.httpProxy: http://proxy.example.com:3128
+    template: templates/deployment-crawler.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "httpProxy"
+
+  - it: refuses an unknown key under crawler.advisories.httpsProxySecretRef
+    set:
+      crawler.advisories.httpsProxySecretRef.nmae: corp-proxy
+    template: templates/deployment-crawler.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "nmae"
+
+  - it: keeps httpsProxy when the ref is null
+    set:
+      crawler.advisories.httpsProxy: http://proxy.example.com:3128
+      crawler.advisories.httpsProxySecretRef: null
+    template: templates/deployment-crawler.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADVISORIES_HTTPS_PROXY
+            value: http://proxy.example.com:3128
+
+  - it: keeps httpsProxy when the ref names a Secret but no key
+    set:
+      crawler.advisories.httpsProxy: http://proxy.example.com:3128
+      crawler.advisories.httpsProxySecretRef.name: corp-proxy
+    template: templates/deployment-crawler.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADVISORIES_HTTPS_PROXY
+            value: http://proxy.example.com:3128
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "ADVISORIES_HTTPS_PROXY")].valueFrom
+
+  - it: mounts the CA from its Secret and points ADVISORIES_CA_FILE at it
+    set:
+      crawler.advisories.caSecretRef:
+        name: corp-ca
+        key: ca.pem
+    template: templates/deployment-crawler.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADVISORIES_CA_FILE
+            value: /etc/shoehorn/advisories-ca/ca.crt
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: advisories-ca
+            mountPath: /etc/shoehorn/advisories-ca
+            readOnly: true
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: advisories-ca
+            secret:
+              secretName: corp-ca
+              items:
+                - key: ca.pem
+                  path: ca.crt
+              defaultMode: 0444
+
+  - it: falls back to secret.defaultName for the CA Secret
+    set:
+      crawler.advisories.caSecretRef.key: ca.crt
+    template: templates/deployment-crawler.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: advisories-ca
+            secret:
+              secretName: shoehorn-shared
+              items:
+                - key: ca.crt
+                  path: ca.crt
+              defaultMode: 0444
+
+  - it: fails when the CA has no Secret name and there is no secret.defaultName
+    set:
+      secret.defaultName: ""
+      # The crawler's other Secret refs name theirs, so the CA's is what fails.
+      postgresql.passwordSecretRef.name: db
+      valkey.passwordSecretRef.name: valkey
+      meilisearch.masterKeySecretRef.name: meili
+      crawler.advisories.caSecretRef.key: ca.crt
+    template: templates/deployment-crawler.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "crawler.advisories.caSecretRef"
+
+  - it: mounts no CA when none is set
+    template: templates/deployment-crawler.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].volumeMounts[?(@.name == "advisories-ca")]
+      - notExists:
+          path: spec.template.spec.volumes[?(@.name == "advisories-ca")]
+
+  - it: mounts no CA when the ref names a Secret but no key
+    set:
+      crawler.advisories.caSecretRef.name: corp-ca
+    template: templates/deployment-crawler.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADVISORIES_CA_FILE
+            value: ""
+      - notExists:
+          path: spec.template.spec.volumes[?(@.name == "advisories-ca")]
+
+  # --reuse-values from a chart without the block.
+  - it: mounts no CA when an upgrade's values lack the block
+    set:
+      crawler.advisories: null
+    template: templates/deployment-crawler.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.volumes[?(@.name == "advisories-ca")]
+      - notExists:
+          path: spec.template.spec.containers[0].volumeMounts[?(@.name == "advisories-ca")]
+
+  - it: refuses caFile, which caSecretRef replaced
+    set:
+      crawler.advisories.caFile: /etc/ssl/corp/ca.pem
+    template: templates/deployment-crawler.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "caFile"
+
+  # Refused by the template, not the schema, which would print the password.
+  - it: refuses a proxy URL with no scheme
+    set:
+      crawler.advisories.httpsProxy: proxy.example.com:3128
+    template: templates/deployment-crawler.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "^\\s*crawler\\.advisories\\.httpsProxy must be an http or https URL with a host name or IPv4 address and an optional port, such as http://proxy\\.example\\.com:3128\\. Put a proxy URL with a password in a Secret and name it in crawler\\.advisories\\.httpsProxySecretRef\\.\\s*$"
+
+  - it: refuses a proxy URL that isn't http or https
+    set:
+      crawler.advisories.httpsProxy: socks5://proxy.example.com:1080
+    template: templates/deployment-crawler.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "^\\s*crawler\\.advisories\\.httpsProxy must be an http or https URL with a host name or IPv4 address and an optional port, such as http://proxy\\.example\\.com:3128\\. Put a proxy URL with a password in a Secret and name it in crawler\\.advisories\\.httpsProxySecretRef\\.\\s*$"
+
+  - it: refuses a proxy URL with no host
+    set:
+      crawler.advisories.httpsProxy: http://:3128
+    template: templates/deployment-crawler.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "^\\s*crawler\\.advisories\\.httpsProxy must be an http or https URL with a host name or IPv4 address and an optional port, such as http://proxy\\.example\\.com:3128\\. Put a proxy URL with a password in a Secret and name it in crawler\\.advisories\\.httpsProxySecretRef\\.\\s*$"
+
+  - it: refuses a proxy URL whose port isn't a number
+    set:
+      crawler.advisories.httpsProxy: http://proxy.example.com:abc
+    template: templates/deployment-crawler.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "^\\s*crawler\\.advisories\\.httpsProxy must be an http or https URL with a host name or IPv4 address and an optional port, such as http://proxy\\.example\\.com:3128\\. Put a proxy URL with a password in a Secret and name it in crawler\\.advisories\\.httpsProxySecretRef\\.\\s*$"
+
+  - it: refuses a proxy URL with a password in the plain value
+    set:
+      crawler.advisories.httpsProxy: http://user:secret@proxy.example.com:3128
+    template: templates/deployment-crawler.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "^\\s*crawler\\.advisories\\.httpsProxy must be an http or https URL with a host name or IPv4 address and an optional port, such as http://proxy\\.example\\.com:3128\\. Put a proxy URL with a password in a Secret and name it in crawler\\.advisories\\.httpsProxySecretRef\\.\\s*$"
+
+  - it: takes an https proxy on an IPv4 address
+    set:
+      crawler.advisories.httpsProxy: https://10.0.0.5:8443
+    template: templates/deployment-crawler.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADVISORIES_HTTPS_PROXY
+            value: https://10.0.0.5:8443

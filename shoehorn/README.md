@@ -133,10 +133,11 @@ Two workflows:
 | `KEYCLOAK_CLIENT_SECRET` | `auth.keycloak.clientSecretRef` | Required when `auth.provider=keycloak` |
 | `KEYCLOAK_ADMIN_CLIENT_SECRET` | `auth.keycloak.adminClientSecretRef` | Optional, for Keycloak orgdata sync |
 | `UPCLOUD_TOKEN` | `cloudProviders.upcloud.tokenSecretRef` | Required when `cloudProviders.upcloud.enabled` |
+| `ADVISORIES_HTTPS_PROXY` | `crawler.advisories.httpsProxySecretRef` | Optional, for an advisory proxy URL with a password |
 | `SMTP_PASSWORD` | `smtp.passwordSecretRef` | Required when `smtp.enabled` |
 | `NOTIFICATIONS_SECRET_<NAME>` | `notifications.secrets[].secretRef` | One per entry, referenced from a subscription as `secret://<name>` |
 
-`global.tracing.caSecretRef` uses the same `name`/`key` shape, but the CA is mounted as a file instead of an env var.
+`global.tracing.caSecretRef` and `crawler.advisories.caSecretRef` use the same `name`/`key` shape, but the CA is mounted as a file instead of an env var.
 
 Public identifiers (`auth.github.appId`, `auth.github.installationId`, `auth.zitadel.projectId`, `auth.zitadel.clientId`) are plain values, not Secret references.
 
@@ -221,6 +222,10 @@ Key parameters:
 | `global.tracing.caSecretRef` | Secret `name` and `key` holding the PEM CA that signed the collector's certificate. Needed outside development unless `global.mtls.enabled` and the mesh CA signed it | unset |
 | `global.mtls.enabled` | gRPC mTLS between services | `false` |
 | `auth.orgdata.enabled` | Sync users and teams from IdPs | `false` |
+| `crawler.advisories.enabled` | Read public CVE advisories from `api.github.com` and `kubernetes.io` | `true` |
+| `crawler.advisories.httpsProxy` | Proxy for advisory calls, such as `http://proxy.example.com:3128`. The pod's `HTTPS_PROXY` isn't used | `""` |
+| `crawler.advisories.httpsProxySecretRef` | Secret `name` and `key` for a proxy URL with a password. Wins over `httpsProxy` | unset |
+| `crawler.advisories.caSecretRef` | Secret `name` and `key` holding the PEM CA for a proxy that re-signs TLS | unset |
 
 Each service block (`api`, `web`, `worker`, `crawler`, `forge`) accepts `image`, `resources`, `autoscaling`, `annotations`, and its probes; all but `web` also take `logLevel`. Replica counts live in one place, `replicaCount.<service>`.
 

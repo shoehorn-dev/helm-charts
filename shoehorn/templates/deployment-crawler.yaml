@@ -135,6 +135,22 @@ spec:
           value: /var/secrets/github/private-key
         {{- end }}
 
+        # Infrastructure advisories
+        {{- /* enabled defaults to true on --reuse-values */}}
+        {{- $advisories := .Values.crawler.advisories | default dict }}
+        - name: ADVISORIES_ENABLED
+          value: {{ ternary $advisories.enabled true (hasKey $advisories "enabled") | quote }}
+        {{- $proxy := include "shoehorn.advisoriesHttpsProxy" . }}
+        {{- $proxyRef := $advisories.httpsProxySecretRef }}
+        {{- if and $proxyRef $proxyRef.key }}
+        {{- include "shoehorn.secretRef" (dict "env" "ADVISORIES_HTTPS_PROXY" "ref" $proxyRef "root" .) | nindent 8 }}
+        {{- else }}
+        - name: ADVISORIES_HTTPS_PROXY
+          value: {{ $proxy | quote }}
+        {{- end }}
+        - name: ADVISORIES_CA_FILE
+          value: {{ include "shoehorn.advisoriesCaFile" . | quote }}
+
         {{- if .Values.cloudProviders.upcloud.enabled }}
         # UpCloud cloud provider discovery
         - name: CLOUD_PROVIDER_UPCLOUD_ENABLED
@@ -160,6 +176,7 @@ spec:
         {{- include "shoehorn.tracingCaVolumeMounts" . | nindent 8 }}
         {{- include "shoehorn.redpandaTlsVolumeMounts" . | nindent 8 }}
         {{- include "shoehorn.meilisearchCaVolumeMounts" . | nindent 8 }}
+        {{- include "shoehorn.advisoriesCaVolumeMounts" . | nindent 8 }}
 
         livenessProbe:
           {{- toYaml .Values.crawler.livenessProbe | nindent 12 }}
@@ -173,6 +190,7 @@ spec:
       {{- include "shoehorn.tracingCaVolumes" . | nindent 6 }}
       {{- include "shoehorn.redpandaTlsVolumes" . | nindent 6 }}
       {{- include "shoehorn.meilisearchCaVolumes" . | nindent 6 }}
+      {{- include "shoehorn.advisoriesCaVolumes" . | nindent 6 }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

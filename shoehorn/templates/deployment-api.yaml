@@ -309,6 +309,12 @@ spec:
         {{- include "shoehorn.secretRef" (dict "env" (printf "NOTIFICATIONS_SECRET_%s" (.name | upper)) "ref" .secretRef "root" $) | nindent 8 }}
         {{- end }}
 
+        # Infrastructure advisories
+        {{- /* defaults to true on --reuse-values */}}
+        {{- $advisories := .Values.crawler.advisories | default dict }}
+        - name: ADVISORIES_ENABLED
+          value: {{ ternary $advisories.enabled true (hasKey $advisories "enabled") | quote }}
+
         # Cloud providers
         {{- if .Values.cloudProviders.upcloud.enabled }}
         {{- include "shoehorn.secretRef" (dict "env" "UPCLOUD_TOKEN" "ref" .Values.cloudProviders.upcloud.tokenSecretRef "root" . "optional" true) | nindent 8 }}
