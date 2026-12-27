@@ -264,8 +264,8 @@
         "privateHosts": {
           "type": "array",
           "default": [],
-          "description": "Hosts on a private network that addons may call. Host names, or *.example.com for every subdomain.",
-          "items": { "type": "string", "pattern": "^(\\*\\.)?[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$", "not": { "pattern": "^[0-9.]+$" } }
+          "description": "Hosts on a private network that addons may call. Host names, or *.example.com for every subdomain. A label begins and ends with a letter, a digit or an underscore. Not an IP address, a cloud metadata host or localhost: the API refuses those, and a wildcard on a public suffix such as *.com.",
+          "items": {"type": "string", "pattern": "^(\\*\\.)?[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?(\\.[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?)*$", "not": {"anyOf": [{"pattern": "^[0-9.]+$"}, {"pattern": "^([Mm][Ee][Tt][Aa][Dd][Aa][Tt][Aa]|[Mm][Ee][Tt][Aa][Dd][Aa][Tt][Aa]\\.[Gg][Oo][Oo][Gg][Ll][Ee]\\.[Ii][Nn][Tt][Ee][Rr][Nn][Aa][Ll]|[Ii][Nn][Ss][Tt][Aa][Nn][Cc][Ee]-[Dd][Aa][Tt][Aa]|[Ii][Nn][Ss][Tt][Aa][Nn][Cc][Ee]-[Dd][Aa][Tt][Aa]\\.[Ee][Cc]2\\.[Ii][Nn][Tt][Ee][Rr][Nn][Aa][Ll])$"}, {"pattern": "^(\\*\\.)?([A-Za-z0-9_-]+\\.)*[Ll][Oo][Cc][Aa][Ll][Hh][Oo][Ss][Tt]$"}]}}
         },
         "maxMemoryMb": { "type": "integer", "minimum": 32, "maximum": 512, "default": 128, "description": "Most memory one addon run may use, in MB" },
         "maxRouteSeconds": { "type": "integer", "minimum": 1, "maximum": 30, "default": 30, "description": "Longest an addon route or webhook call may take, in seconds" },

@@ -219,6 +219,9 @@ addons:
   # - gitlab.corp.example
   # The most an addon gets when its manifest asks for more than the defaults
   # (64 MB, 5 seconds, 120 requests).
+  # Addon runs share 45% of the API pod's memory limit: 460 MB of the default
+  # 1Gi. A maxMemoryMb over half of that share lets one run crowd out the other
+  # addons, so raise api.resources.limits.memory when you raise it.
   maxMemoryMb: 128        # memory for one run, 32 to 512
   maxRouteSeconds: 30     # time for one route or webhook call, 1 to 30
   maxHttpPerMinute: 300   # HTTP requests one addon makes a minute, 1 to 3000

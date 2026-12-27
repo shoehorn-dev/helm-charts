@@ -61,6 +61,118 @@ tests:
       - failedTemplate:
           errorPattern: privateHosts
 
+  # The API refuses these when it starts, and stops. The schema says so before anything is applied.
+  # It can't refuse a wildcard on a public suffix, such as *.com: that takes the public suffix list.
+  - it: refuses a cloud metadata host as a private host
+    template: templates/configmap-backend.yaml
+    set:
+      addons.privateHosts: [metadata.google.internal]
+    asserts:
+      - failedTemplate:
+          errorPattern: privateHosts
+
+  - it: refuses a cloud metadata host in capitals as a private host
+    template: templates/configmap-backend.yaml
+    set:
+      addons.privateHosts: [Metadata.Google.Internal]
+    asserts:
+      - failedTemplate:
+          errorPattern: privateHosts
+
+  - it: refuses the short metadata name as a private host
+    template: templates/configmap-backend.yaml
+    set:
+      addons.privateHosts: [metadata]
+    asserts:
+      - failedTemplate:
+          errorPattern: privateHosts
+
+  - it: refuses the EC2 metadata name as a private host
+    template: templates/configmap-backend.yaml
+    set:
+      addons.privateHosts: [instance-data.ec2.internal]
+    asserts:
+      - failedTemplate:
+          errorPattern: privateHosts
+
+  - it: refuses the short EC2 metadata name as a private host
+    template: templates/configmap-backend.yaml
+    set:
+      addons.privateHosts: [instance-data]
+    asserts:
+      - failedTemplate:
+          errorPattern: privateHosts
+
+  - it: refuses the API's own pod as a private host
+    template: templates/configmap-backend.yaml
+    set:
+      addons.privateHosts: [localhost]
+    asserts:
+      - failedTemplate:
+          errorPattern: privateHosts
+
+  - it: refuses a name under localhost as a private host
+    template: templates/configmap-backend.yaml
+    set:
+      addons.privateHosts: [db.localhost]
+    asserts:
+      - failedTemplate:
+          errorPattern: privateHosts
+
+  - it: refuses every name under localhost as a private host
+    template: templates/configmap-backend.yaml
+    set:
+      addons.privateHosts: ["*.localhost"]
+    asserts:
+      - failedTemplate:
+          errorPattern: privateHosts
+
+  - it: refuses a host with a dot at its end as a private host
+    template: templates/configmap-backend.yaml
+    set:
+      addons.privateHosts: [gitlab.corp.example.]
+    asserts:
+      - failedTemplate:
+          errorPattern: privateHosts
+
+  - it: refuses a host label that ends with a hyphen as a private host
+    template: templates/configmap-backend.yaml
+    set:
+      addons.privateHosts: [gitlab-.corp]
+    asserts:
+      - failedTemplate:
+          errorPattern: privateHosts
+
+  - it: refuses a host label that begins with a hyphen as a private host
+    template: templates/configmap-backend.yaml
+    set:
+      addons.privateHosts: [gitlab.-corp]
+    asserts:
+      - failedTemplate:
+          errorPattern: privateHosts
+
+  - it: refuses a wildcard over a label that begins with a hyphen
+    template: templates/configmap-backend.yaml
+    set:
+      addons.privateHosts: ["*.-corp.example"]
+    asserts:
+      - failedTemplate:
+          errorPattern: privateHosts
+
+  - it: takes hyphens and underscores inside a label, and labels of one character
+    template: templates/configmap-backend.yaml
+    set:
+      addons.privateHosts: [git-lab.corp, _dmarc.corp, a.b, "*.x-y.corp"]
+    asserts:
+      - equal: { path: data.ADDONS_PRIVATE_HOSTS, value: "git-lab.corp,_dmarc.corp,a.b,*.x-y.corp" }
+
+  - it: takes hosts that only begin or end like a refused one
+    template: templates/configmap-backend.yaml
+    set:
+      addons.privateHosts: [metadata.corp.example, instance-data.corp.example, localhost.corp.example, mylocalhost, "*.corp"]
+    asserts:
+      - equal: { path: data.ADDONS_PRIVATE_HOSTS, value: "metadata.corp.example,instance-data.corp.example,localhost.corp.example,mylocalhost,*.corp" }
+
   - it: refuses a misspelled key
     template: templates/configmap-backend.yaml
     set:
@@ -94,6 +206,39 @@ tests:
     asserts:
       - notExists: { path: data.ADDONS_ENABLED }
       - notExists: { path: data.ADDONS_MAX_MEMORY_MB }
+
+  # helm upgrade --reuse-values --set addons.enabled=false from an older chart: the block
+  # holds that one key. A maximum that isn't set was rendered as "0", which the API refuses
+  # at start, so switching addons off failed the upgrade.
+  - it: leaves a maximum that isn't set to the API
+    template: templates/configmap-backend.yaml
+    set:
+      addons:
+        enabled: false
+        maxMemoryMb: null
+        maxRouteSeconds: null
+        maxHttpPerMinute: null
+    asserts:
+      - equal: { path: data.ADDONS_ENABLED, value: "false" }
+      - notExists: { path: data.ADDONS_MAX_MEMORY_MB }
+      - notExists: { path: data.ADDONS_MAX_ROUTE_SECONDS }
+      - notExists: { path: data.ADDONS_MAX_HTTP_PER_MINUTE }
+
+  - it: passes the maximums that are set and leaves the others to the API
+    template: templates/configmap-backend.yaml
+    set:
+      addons:
+        enabled: null
+        privateHosts: [gitlab.corp.example]
+        maxMemoryMb: 256
+        maxRouteSeconds: null
+        maxHttpPerMinute: null
+    asserts:
+      - notExists: { path: data.ADDONS_ENABLED }
+      - equal: { path: data.ADDONS_PRIVATE_HOSTS, value: "gitlab.corp.example" }
+      - equal: { path: data.ADDONS_MAX_MEMORY_MB, value: "256" }
+      - notExists: { path: data.ADDONS_MAX_ROUTE_SECONDS }
+      - notExists: { path: data.ADDONS_MAX_HTTP_PER_MINUTE }
 
   - it: still says to run one API replica without the addons block
     template: templates/NOTES.txt
