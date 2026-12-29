@@ -138,6 +138,7 @@ Two workflows:
 | `KEYCLOAK_ADMIN_CLIENT_SECRET` | `auth.keycloak.adminClientSecretRef` | Optional, for Keycloak orgdata sync |
 | `UPCLOUD_TOKEN` | `cloudProviders.upcloud.tokenSecretRef` | Required when `cloudProviders.upcloud.enabled` |
 | `SMTP_PASSWORD` | `smtp.passwordSecretRef` | Required when `smtp.enabled` |
+| `ADDONS_HTTPS_PROXY` | `addons.httpsProxySecretRef` | Optional, for an addon proxy URL with a password |
 | `NOTIFICATIONS_SECRET_<NAME>` | `notifications.secrets[].secretRef` | One per entry, referenced from a subscription as `secret://<name>` |
 
 `global.tracing.caSecretRef` uses the same `name`/`key` shape, but the CA is mounted as a file instead of an env var.
@@ -222,6 +223,8 @@ Key parameters:
 | `smtp.enabled` | SMTP delivery | `false` |
 | `addons.enabled` | Whether [addons](#addons) run | `true` |
 | `addons.privateHosts` | Hosts on your private network that addons may call | `[]` |
+| `addons.httpsProxy` | Proxy for addons' HTTP calls, such as `http://proxy.example.com:3128`. The pod's `HTTPS_PROXY` isn't used | `""` |
+| `addons.httpsProxySecretRef` | Secret `name` and `key` for a proxy URL with a password. Wins over `httpsProxy` | unset |
 | `addons.maxMemoryMb` | Most memory one addon run may use, 32 to 512. Raise `api.resources.limits.memory` with it: addon runs share 45% of that limit | `128` |
 | `addons.maxRouteSeconds` | Longest an addon route or webhook call may take, 1 to 30 | `30` |
 | `addons.maxHttpPerMinute` | Most HTTP requests one addon may make a minute, 1 to 3000 | `300` |
@@ -449,11 +452,20 @@ addons:
     - "*.tools.corp.example"
 ```
 
-The addon's manifest has to list the host too, and calls are HTTPS only. If the host's certificate comes from your own CA, mount the CA file into `/etc/ssl/certs` with `extraVolumes` and `extraVolumeMounts`. Loopback, link-local and cloud metadata addresses stay blocked. Addon calls don't use an egress proxy.
+The addon's manifest has to list the host too, and calls are HTTPS only. If the host's certificate comes from your own CA, mount the CA file into `/etc/ssl/certs` with `extraVolumes` and `extraVolumeMounts`. Loopback, link-local and cloud metadata addresses stay blocked.
+
+If your cluster reaches the internet only through a proxy, set it for addons:
+
+```yaml
+addons:
+  httpsProxy: http://proxy.example.com:3128
+```
+
+The proxy looks up the names addons call, so set it to refuse private, loopback and cloud metadata addresses. Shoehorn refuses them only when the cluster can look the name up too. Calls to `privateHosts` don't go through the proxy.
 
 ### Addons and API replicas
 
-If you use addons, keep `replicaCount.api` at `1` and `api.autoscaling.enabled` at `false`. Each API pod keeps its own copy of the loaded addons, so installing, configuring or disabling an addon changes only the pod that got the request. The other pods follow when they restart. From Shoehorn v0.8.0 the API logs a warning when it has addons loaded and sees another API pod for three minutes. Without addons, run as many API pods as you like.
+From Shoehorn v0.8.0, addons work with any `replicaCount.api` and with `api.autoscaling`. On an older Shoehorn, keep one API replica if you use addons: there, a change to an addon reaches only the pod that got the request.
 
 ### cert-manager bundling is unsupported
 

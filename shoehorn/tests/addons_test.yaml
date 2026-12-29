@@ -181,23 +181,6 @@ tests:
       - failedTemplate:
           errorPattern: addons
 
-  - it: says to run one API replica when addons are on
-    template: templates/NOTES.txt
-    set:
-      replicaCount.api: 2
-    asserts:
-      - matchRegexRaw:
-          pattern: Addons and API replicas
-
-  - it: says nothing about replicas when addons are off
-    template: templates/NOTES.txt
-    set:
-      replicaCount.api: 2
-      addons.enabled: false
-    asserts:
-      - notMatchRegexRaw:
-          pattern: Addons and API replicas
-
   # helm upgrade --reuse-values brings the old release's values, without the addons block.
   - it: renders without the addons block, leaving the settings to the API
     template: templates/configmap-backend.yaml
@@ -239,12 +222,3 @@ tests:
       - equal: { path: data.ADDONS_MAX_MEMORY_MB, value: "256" }
       - notExists: { path: data.ADDONS_MAX_ROUTE_SECONDS }
       - notExists: { path: data.ADDONS_MAX_HTTP_PER_MINUTE }
-
-  - it: still says to run one API replica without the addons block
-    template: templates/NOTES.txt
-    set:
-      addons: null
-      replicaCount.api: 2
-    asserts:
-      - matchRegexRaw:
-          pattern: Addons and API replicas

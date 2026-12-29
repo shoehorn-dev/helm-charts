@@ -217,6 +217,15 @@ addons:
   # refused, and loopback and cloud metadata always are.
   privateHosts: []
   # - gitlab.corp.example
+  # Proxy for addons' HTTP calls, for a cluster that reaches the internet only
+  # through one. The pod's HTTPS_PROXY isn't used, and privateHosts are called
+  # directly. The proxy looks the names up, so it has to refuse private and
+  # cloud metadata addresses.
+  httpsProxy: ""            # e.g. http://proxy.example.com:3128
+  # For a proxy URL with a password. Wins over httpsProxy.
+  httpsProxySecretRef:
+    name: ""                # defaults to secret.defaultName
+    key: ""
   # The most an addon gets when its manifest asks for more than the defaults
   # (64 MB, 5 seconds, 120 requests).
   # Addon runs share 45% of the API pod's memory limit: 460 MB of the default
