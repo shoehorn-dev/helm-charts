@@ -75,40 +75,6 @@ annotations:
   # in double quotes. See RELEASING.md.
   artifacthub.io/changes: |
     - kind: changed
-      description: "Installs Shoehorn v0.7.1 by default. Read the upgrade notes before you upgrade: https://docs.shoehorn.dev/install/upgrading/"
-    - kind: security
-      description: "The bundled Valkey moves from 9.1.4 to 9.1.5, a security release that fixes eight CVEs in earlier 9.1 releases. The bundled Redpanda moves from v26.2.7 to v26.2.8, the latest patch of 26.2. If your values pin valkey.image.tag or redpanda.image.tag, move the pins."
-    - kind: removed
-      description: "The web Deployment no longer sets VITE_ENVIRONMENT, VITE_API_URL and VITE_DOMAIN, and web.env.VITE_ENVIRONMENT is gone from the default values. They are build-time arguments of the web image and nothing read them at runtime. A web.env you still set is ignored."
-    - kind: added
-      description: "redpanda.external.tls connects api, worker, crawler and forge to external Kafka or Redpanda brokers over TLS. caSecretRef names the CA that signed the brokers' certificates (leave it empty for a publicly signed broker), and clientCertSecretRef a client certificate for brokers that require mTLS. Needs Shoehorn 0.7.1 or later. The bundled broker stays plaintext."
+      description: "Breaking: needs Shoehorn 0.7.2 or later. The services and the migrate step now build the database URL themselves from the host, port, name, user and password, and the chart no longer pastes the passwords into DATABASE_URL and MIGRATION_DATABASE_URL. Any password works, where a `/` in one used to stop the install. If you pin image.tag, move it to v0.7.2 or later first: the chart refuses to render an older pin."
     - kind: fixed
-      description: "The standard Ingress (ingress.enabled) sent /api/v1 to the web service, which has no API proxy, so API calls got the app's HTML back. It now routes /api/v1 to the API, as the IngressRoute and HTTPRoute already did. A /api/v1 Prefix path you list yourself replaces the chart's rule."
-    - kind: fixed
-      description: "With ingress.enabled and no ingress.hosts, the chart rendered an Ingress with no rules, which Kubernetes refuses. It now routes global.domain."
-    - kind: fixed
-      description: "An ingress.hosts path without a backend failed the render with a nil pointer. It now goes to the web service, and a host without paths gets /."
-    - kind: added
-      description: "values.schema.json now checks ingress.hosts. A named service port is refused, because the template cannot render one."
-    - kind: added
-      description: "The install notes warn when ingress.hosts does not list global.domain, since the printed URLs and the sign-in callback use it."
-    - kind: changed
-      description: "Updated the cert-manager dependency from v1.20.0 to v1.20.5."
-    - kind: fixed
-      description: "The Artifact Hub screenshot pointed at https://shoehorn.dev/dashboard.png, which does not exist (the site's file names are case-sensitive), so the chart page showed a broken image. It now points at https://shoehorn.dev/product/dashboard.png."
-    - kind: changed
-      description: "An external database can be PostgreSQL 18 or 19. The bundled database stays on 18."
-    - kind: removed
-      description: "The RBAC sync Job and its ConfigMap. The Job ran a CLI command that no longer exists, so it could not work. rbac.enabled, rbac.sync, rbac.validation, rbac.audit, rbac.tenants and image.repository are still accepted and do nothing. Map IdP groups to roles in the UI, the API or Terraform."
-    - kind: changed
-      description: "auth.mcp.enabled defaults to auto. When the platform can't resolve the identity provider it warns and keeps personal access tokens working, where the old default refused to start. It takes auto, true or false."
-    - kind: fixed
-      description: "The standard Ingress routes /mcp as a Prefix path. As an exact path it lost to the web rule on Traefik, so MCP calls reached the web app."
-    - kind: added
-      description: "global.tracing.sampleRate (0 to 1, unset by default) sets the trace sampling rate on the api, crawler, forge and worker."
-    - kind: removed
-      description: "Environment variables no service reads: CERBOS_ENABLED, ENTRA_AUTHORITY, FORGE_ENVIRONMENT, GITHUB_APP_INSTALLATION_ID, LOG_FORMAT, VALKEY_HOST, VALKEY_PORT, KAFKA_BROKERS, WORKER_GRPC_ADDR, ENABLE_METRICS, GITHUB_CONCURRENT_REPOS, GITHUB_CACHE_TTL_MINUTES and DEBUG_GITHUB_API. auth.entraId.authority is still accepted."
-    - kind: removed
-      description: "monitoring.enabled, monitoring.serviceMonitor and monitoring.prometheusRule. No template used them, so turning them on did nothing. Metrics are on port 9090."
-    - kind: removed
-      description: "auth.argocd.tokenSecretRef and the ARGOCD_TOKEN it set on the API. The API never read it. A leftover value renders nothing."
+      description: "examples/values-production.yaml asked for images that don't exist (docker.io/shoehorn-api, docker.io/shoehorn-web) and for stock postgres, which has no pgaudit, so the database crashed on start. It also pinned v0.5.21, as did values-external-db.yaml and the Cerbos image in values-production-tls.yaml. The examples now install the chart's own images at the version it installs."

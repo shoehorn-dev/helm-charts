@@ -8,7 +8,7 @@ release:
   name: shoehorn
   namespace: shoehorn
 set:
-  image.tag: 0.0.0-test
+  image.tag: 9.9.9-test
   global.domain: example.com
   auth.provider: zitadel
   auth.zitadel.projectId: test
@@ -28,11 +28,20 @@ tests:
       postgresql.external.user: migrator
     asserts:
       - equal:
-          path: spec.template.spec.initContainers[?(@.name == "migrate")].env[?(@.name == "MIGRATION_DATABASE_URL")].value
-          value: "postgresql://migrator:$(POSTGRES_PASSWORD)@db.example.com:11569/shdb?sslmode=disable"
+          path: spec.template.spec.initContainers[?(@.name == "migrate")].env[?(@.name == "DB_HOST")].value
+          value: db.example.com
       - equal:
-          path: spec.template.spec.containers[?(@.name == "api")].env[?(@.name == "DATABASE_URL")].value
-          value: "postgresql://app_user:$(DB_PASSWORD)@db.example.com:11569/shdb?sslmode=disable"
+          path: spec.template.spec.initContainers[?(@.name == "migrate")].env[?(@.name == "DB_PORT")].value
+          value: "11569"
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "migrate")].env[?(@.name == "DB_NAME")].value
+          value: shdb
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "migrate")].env[?(@.name == "DB_MIGRATION_USER")].value
+          value: migrator
+      - equal:
+          path: spec.template.spec.containers[?(@.name == "api")].env[?(@.name == "DB_HOST")].value
+          value: db.example.com
 
   - it: points the crawler at the external server
     template: templates/deployment-crawler.yaml
@@ -42,9 +51,9 @@ tests:
       postgresql.external.port: 11569
       postgresql.external.database: shdb
     asserts:
-      - matchRegex:
-          path: spec.template.spec.containers[0].env[?(@.name == "DATABASE_URL")].value
-          pattern: "@db\\.example\\.com:11569/shdb\\?"
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == "DB_HOST")].value
+          value: db.example.com
 
   - it: points Forge at the external server
     template: templates/deployment-forge.yaml
@@ -54,9 +63,9 @@ tests:
       postgresql.external.port: 11569
       postgresql.external.database: shdb
     asserts:
-      - matchRegex:
-          path: spec.template.spec.containers[0].env[?(@.name == "DATABASE_URL")].value
-          pattern: "@db\\.example\\.com:11569/shdb\\?"
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == "DB_HOST")].value
+          value: db.example.com
 
   - it: gives the backend the external port and database
     template: templates/configmap-backend.yaml
@@ -77,5 +86,8 @@ tests:
     template: templates/deployment-api.yaml
     asserts:
       - equal:
-          path: spec.template.spec.initContainers[?(@.name == "migrate")].env[?(@.name == "MIGRATION_DATABASE_URL")].value
-          value: "postgresql://shoehorn_user:$(POSTGRES_PASSWORD)@shoehorn-postgresql.shoehorn.svc.cluster.local:5432/shoehorn?sslmode=disable"
+          path: spec.template.spec.initContainers[?(@.name == "migrate")].env[?(@.name == "DB_HOST")].value
+          value: shoehorn-postgresql.shoehorn.svc.cluster.local
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "migrate")].env[?(@.name == "DB_MIGRATION_USER")].value
+          value: shoehorn_user

@@ -8,13 +8,9 @@ Self-hosted Intelligent Developer Platform on Kubernetes. Service catalog, score
 # 1. Create namespace and the credential secret.
 kubectl create namespace shoehorn
 
-# postgres_password and db_password must be URL-safe (they get embedded in
-# DATABASE_URL). Use `openssl rand -hex`, not `-base64`. Base64 produces `/`
-# characters that break the connection-string parser at the first one.
-#
-# auth_encryption_key and secrets_encryption_key are the opposite: each must be
-# the base64 encoding of exactly 32 bytes, so use `openssl rand -base64 32`.
-# The API exits at startup on any other length.
+# auth_encryption_key and secrets_encryption_key must each be the base64
+# encoding of exactly 32 bytes: use `openssl rand -base64 32`. The API exits at
+# startup on any other length. The database passwords can be anything.
 kubectl create secret generic shoehorn-credentials -n shoehorn \
   --from-literal=postgres_password="$(openssl rand -hex 24)" \
   --from-literal=db_password="$(openssl rand -hex 24)" \
@@ -137,11 +133,12 @@ Two workflows:
 | `KEYCLOAK_CLIENT_SECRET` | `auth.keycloak.clientSecretRef` | Required when `auth.provider=keycloak` |
 | `KEYCLOAK_ADMIN_CLIENT_SECRET` | `auth.keycloak.adminClientSecretRef` | Optional, for Keycloak orgdata sync |
 | `UPCLOUD_TOKEN` | `cloudProviders.upcloud.tokenSecretRef` | Required when `cloudProviders.upcloud.enabled` |
+| `ADVISORIES_HTTPS_PROXY` | `crawler.advisories.httpsProxySecretRef` | Optional, for an advisory proxy URL with a password |
 | `SMTP_PASSWORD` | `smtp.passwordSecretRef` | Required when `smtp.enabled` |
 | `ADDONS_HTTPS_PROXY` | `addons.httpsProxySecretRef` | Optional, for an addon proxy URL with a password |
 | `NOTIFICATIONS_SECRET_<NAME>` | `notifications.secrets[].secretRef` | One per entry, referenced from a subscription as `secret://<name>` |
 
-`global.tracing.caSecretRef` uses the same `name`/`key` shape, but the CA is mounted as a file instead of an env var.
+`global.tracing.caSecretRef` and `crawler.advisories.caSecretRef` use the same `name`/`key` shape, but the CA is mounted as a file instead of an env var.
 
 Public identifiers (`auth.github.appId`, `auth.github.installationId`, `auth.zitadel.projectId`, `auth.zitadel.clientId`) are plain values, not Secret references.
 
@@ -233,6 +230,10 @@ Key parameters:
 | `global.tracing.caSecretRef` | Secret `name` and `key` holding the PEM CA that signed the collector's certificate. Needed outside development unless `global.mtls.enabled` and the mesh CA signed it | unset |
 | `global.mtls.enabled` | gRPC mTLS between services | `false` |
 | `auth.orgdata.enabled` | Sync users and teams from IdPs | `false` |
+| `crawler.advisories.enabled` | Read public CVE advisories from `api.github.com` and `kubernetes.io` | `true` |
+| `crawler.advisories.httpsProxy` | Proxy for advisory calls, such as `http://proxy.example.com:3128`. The pod's `HTTPS_PROXY` isn't used | `""` |
+| `crawler.advisories.httpsProxySecretRef` | Secret `name` and `key` for a proxy URL with a password. Wins over `httpsProxy` | unset |
+| `crawler.advisories.caSecretRef` | Secret `name` and `key` holding the PEM CA for a proxy that re-signs TLS | unset |
 
 Each service block (`api`, `web`, `worker`, `crawler`, `forge`) accepts `image`, `resources`, `autoscaling`, `annotations`, and its probes; all but `web` also take `logLevel`. Replica counts live in one place, `replicaCount.<service>`.
 
