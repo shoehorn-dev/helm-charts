@@ -1,0 +1,115 @@
+suite: egress proxy for addons
+templates:
+  - templates/deployment-api.yaml
+  - templates/deployment-crawler.yaml
+  - templates/deployment-worker.yaml
+  - templates/deployment-forge.yaml
+  # The deployments' checksum/config annotation hashes this ConfigMap.
+  - templates/configmap-backend.yaml
+release:
+  name: test-release
+  namespace: test-ns
+set:
+  image.tag: 9.9.9-test
+  global.domain: example.com
+  auth.provider: zitadel
+  auth.zitadel.projectId: test
+  auth.zitadel.clientId: test
+  auth.zitadel.externalUrl: https://example.test
+  secret.defaultName: shoehorn-shared
+tests:
+  - it: sets no addon proxy by default
+    template: templates/deployment-api.yaml
+    asserts:
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name == "ADDONS_HTTPS_PROXY")]' }
+
+  - it: passes the addon proxy to the API
+    template: templates/deployment-api.yaml
+    set:
+      addons.httpsProxy: http://proxy.example.com:3128
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: ADDONS_HTTPS_PROXY, value: "http://proxy.example.com:3128" }
+
+  - it: takes an addon proxy with a password from a Secret, before the plain one
+    template: templates/deployment-api.yaml
+    set:
+      addons.httpsProxy: http://proxy.example.com:3128
+      addons.httpsProxySecretRef: { name: corp-proxy, key: url }
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: ADDONS_HTTPS_PROXY, valueFrom: { secretKeyRef: { name: corp-proxy, key: url } } }
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name == "ADDONS_HTTPS_PROXY")].value' }
+
+  - it: finds the addon proxy in the default Secret
+    template: templates/deployment-api.yaml
+    set:
+      addons.httpsProxySecretRef.key: addons_https_proxy
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: ADDONS_HTTPS_PROXY, valueFrom: { secretKeyRef: { name: shoehorn-shared, key: addons_https_proxy } } }
+
+  - it: gives the addon proxy to no other service
+    templates: [templates/deployment-crawler.yaml, templates/deployment-worker.yaml, templates/deployment-forge.yaml]
+    set:
+      addons.httpsProxy: http://proxy.example.com:3128
+    asserts:
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name == "ADDONS_HTTPS_PROXY")]' }
+
+  - it: renders the API without the addons block
+    template: templates/deployment-api.yaml
+    set:
+      addons: null
+    asserts:
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name == "ADDONS_HTTPS_PROXY")]' }
+
+  - it: renders the API when an upgrade's addons block lacks the proxy
+    template: templates/deployment-api.yaml
+    set:
+      addons.httpsProxy: null
+      addons.httpsProxySecretRef: null
+    asserts:
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name == "ADDONS_HTTPS_PROXY")]' }
+
+  - it: refuses addons.httpsProxy without a scheme without printing it
+    template: templates/deployment-api.yaml
+    set:
+      addons.httpsProxy: proxy.example.com:3128
+    asserts:
+      - failedTemplate:
+          errorPattern: "^\\s*addons\\.httpsProxy must be an http or https URL with a host name or IPv4 address and an optional port, such as http://proxy\\.example\\.com:3128\\. Put a proxy URL with a password in a Secret and name it in addons\\.httpsProxySecretRef\\.\\s*$"
+
+  - it: refuses addons.httpsProxy for SOCKS without printing it
+    template: templates/deployment-api.yaml
+    set:
+      addons.httpsProxy: socks5://proxy.example.com:1080
+    asserts:
+      - failedTemplate:
+          errorPattern: "^\\s*addons\\.httpsProxy must be an http or https URL with a host name or IPv4 address and an optional port, such as http://proxy\\.example\\.com:3128\\. Put a proxy URL with a password in a Secret and name it in addons\\.httpsProxySecretRef\\.\\s*$"
+
+  - it: refuses addons.httpsProxy with a password without printing it
+    template: templates/deployment-api.yaml
+    set:
+      addons.httpsProxy: http://user:secret@proxy.example.com:3128
+    asserts:
+      - failedTemplate:
+          errorPattern: "^\\s*addons\\.httpsProxy must be an http or https URL with a host name or IPv4 address and an optional port, such as http://proxy\\.example\\.com:3128\\. Put a proxy URL with a password in a Secret and name it in addons\\.httpsProxySecretRef\\.\\s*$"
+
+  - it: refuses addons.httpsProxy without a host without printing it
+    template: templates/deployment-api.yaml
+    set:
+      addons.httpsProxy: "http://:3128"
+    asserts:
+      - failedTemplate:
+          errorPattern: "^\\s*addons\\.httpsProxy must be an http or https URL with a host name or IPv4 address and an optional port, such as http://proxy\\.example\\.com:3128\\. Put a proxy URL with a password in a Secret and name it in addons\\.httpsProxySecretRef\\.\\s*$"
+
+  - it: refuses a proxy Secret without its key
+    template: templates/deployment-api.yaml
+    set:
+      addons.httpsProxySecretRef.name: corp-proxy
+    asserts:
+      - failedTemplate:
+          errorPattern: "addons\\.httpsProxySecretRef: set its key"

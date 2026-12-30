@@ -25,24 +25,34 @@ spec:
     spec:
       {{- include "shoehorn.imagePullSecrets" . | nindent 6 }}
       serviceAccountName: {{ include "shoehorn.serviceAccountName" . }}
+      {{- /* false when an upgrade's reused values lack the key; an explicit true still wins */}}
+      automountServiceAccountToken: {{ ternary .Values.api.automountServiceAccountToken false (hasKey .Values.api "automountServiceAccountToken") }}
       {{- /* 45 when an upgrade's reused values lack the key; an explicit 0 still wins */}}
       terminationGracePeriodSeconds: {{ ternary .Values.api.terminationGracePeriodSeconds 45 (hasKey .Values.api "terminationGracePeriodSeconds") }}
       securityContext:
-        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+        {{- include "shoehorn.securityContext" (dict "root" . "component" .Values.api "key" "podSecurityContext") | nindent 8 }}
       initContainers:
       # Wait for infrastructure services to be ready
       - name: wait-for-postgresql
         image: busybox:1.36
+        securityContext:
+          {{- include "shoehorn.api.securityContext" . | nindent 10 }}
         command: ['sh', '-c', 'until nc -z {{ include "shoehorn.postgresql.host" . }} {{ include "shoehorn.postgresql.port" . }}; do echo waiting for postgresql; sleep 2; done;']
       - name: wait-for-meilisearch
         image: busybox:1.36
+        securityContext:
+          {{- include "shoehorn.api.securityContext" . | nindent 10 }}
         command: ['sh', '-c', 'until nc -z {{ include "shoehorn.meilisearch.host" . }} {{ include "shoehorn.meilisearch.port" . }}; do echo waiting for meilisearch; sleep 2; done;']
       - name: wait-for-redpanda
         image: busybox:1.36
+        securityContext:
+          {{- include "shoehorn.api.securityContext" . | nindent 10 }}
         command: ['sh', '-c', 'until nc -z {{ include "shoehorn.redpanda.host" . }} {{ include "shoehorn.redpanda.port" . }}; do echo waiting for redpanda; sleep 2; done;']
       # Run database migrations before starting the API
       - name: migrate
         image: {{ include "shoehorn.componentImage" (dict "component" .Values.api "Values" .Values "Chart" .Chart) }}
+        securityContext:
+          {{- include "shoehorn.api.securityContext" . | nindent 10 }}
         command: ["/api", "--migrate-only"]
         env:
         # The migrate step builds its URL from these and the superuser password,
@@ -66,7 +76,7 @@ spec:
       containers:
       - name: api
         securityContext:
-          {{- toYaml .Values.securityContext | nindent 12 }}
+          {{- include "shoehorn.api.securityContext" . | nindent 10 }}
         image: {{ include "shoehorn.componentImage" (dict "component" .Values.api "Values" .Values "Chart" .Chart) }}
         imagePullPolicy: {{ .Values.image.pullPolicy }}
         ports:
@@ -87,6 +97,13 @@ spec:
           value: "api"
         - name: HTTP_PORT
           value: {{ .Values.api.env.HTTP_PORT | quote }}
+        # Go sets no memory limit from the container on its own. The API sets its Go memory
+        # limit to 90% of this and budgets addon runs from it. GOMEMLIMIT in api.env wins.
+        - name: CONTAINER_MEMORY_LIMIT_BYTES
+          valueFrom:
+            resourceFieldRef:
+              containerName: api
+              resource: limits.memory
 
         # Database. The api builds its URL from DB_HOST, DB_PASSWORD and the DB_*
         # settings in the shared ConfigMap, escaping the password (#898).
@@ -302,6 +319,11 @@ spec:
         # SMTP
         {{- if .Values.smtp.enabled }}
         {{- include "shoehorn.secretRef" (dict "env" "SMTP_PASSWORD" "ref" .Values.smtp.passwordSecretRef "root" .) | nindent 8 }}
+        {{- end }}
+
+        # Egress proxy for addons
+        {{- with include "shoehorn.addonsHttpsProxyEnv" . }}
+        {{- . | nindent 8 }}
         {{- end }}
 
         # Notification channel secrets (operator-provisioned)

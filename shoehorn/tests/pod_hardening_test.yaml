@@ -1,0 +1,150 @@
+suite: Pod security settings per service
+templates:
+  - templates/deployment-api.yaml
+  - templates/deployment-worker.yaml
+  - templates/deployment-crawler.yaml
+  - templates/deployment-forge.yaml
+  # The deployments' checksum/config annotation hashes this ConfigMap.
+  - templates/configmap-backend.yaml
+release:
+  name: test-release
+  namespace: test-ns
+set:
+  image.tag: 9.9.9-test
+  global.domain: example.com
+  auth.provider: zitadel
+  auth.zitadel.projectId: test
+  auth.zitadel.clientId: test
+  auth.zitadel.externalUrl: https://example.test
+  secret.defaultName: shoehorn-shared
+tests:
+  # The API runs addon code, so its pod gets no writable root filesystem and no
+  # Kubernetes API token.
+  - it: gives every container of the API pod a read-only root filesystem
+    template: templates/deployment-api.yaml
+    asserts:
+      - lengthEqual: { path: spec.template.spec.containers, count: 1 }
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value: &apiContext
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 1000
+      - lengthEqual: { path: spec.template.spec.initContainers, count: 4 }
+      - equal: { path: "spec.template.spec.initContainers[0].securityContext", value: *apiContext }
+      - equal: { path: "spec.template.spec.initContainers[1].securityContext", value: *apiContext }
+      - equal: { path: "spec.template.spec.initContainers[2].securityContext", value: *apiContext }
+      - equal: { path: "spec.template.spec.initContainers[3].securityContext", value: *apiContext }
+
+  - it: mounts no Kubernetes API token in the API pod
+    template: templates/deployment-api.yaml
+    asserts:
+      - equal: { path: spec.template.spec.automountServiceAccountToken, value: false }
+
+  - it: leaves the worker, crawler and forge pods as they were
+    templates:
+      - templates/deployment-worker.yaml
+      - templates/deployment-crawler.yaml
+      - templates/deployment-forge.yaml
+    asserts:
+      - equal: { path: "spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem", value: false }
+      - notExists: { path: spec.template.spec.automountServiceAccountToken }
+
+  # helm upgrade --reuse-values keeps the old chart's values, which lack the new keys.
+  - it: hardens the API pod when an upgrade's reused values lack the new keys
+    template: templates/deployment-api.yaml
+    set:
+      api.securityContext: null
+      api.automountServiceAccountToken: null
+    asserts:
+      - equal: { path: "spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem", value: true }
+      - equal: { path: spec.template.spec.automountServiceAccountToken, value: false }
+
+  # Existing values files often set the chart-wide key to false, as our own example does.
+  - it: keeps the API read-only when the chart-wide context says otherwise
+    template: templates/deployment-api.yaml
+    set:
+      securityContext.readOnlyRootFilesystem: false
+      securityContext.runAsUser: 65534
+    asserts:
+      - equal: { path: "spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem", value: true }
+      - equal: { path: "spec.template.spec.containers[0].securityContext.runAsUser", value: 65534 }
+
+  - it: lets the API opt out of both
+    template: templates/deployment-api.yaml
+    set:
+      securityContext.readOnlyRootFilesystem: true
+      api.securityContext.readOnlyRootFilesystem: false
+      api.automountServiceAccountToken: true
+    asserts:
+      - equal: { path: "spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem", value: false }
+      - equal: { path: spec.template.spec.automountServiceAccountToken, value: true }
+
+  - it: keeps the API read-only when only another API setting is overridden
+    template: templates/deployment-api.yaml
+    set:
+      api.securityContext.runAsUser: 2000
+      api.podSecurityContext.fsGroup: 2000
+    asserts:
+      - equal: { path: "spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem", value: true }
+      - equal: { path: "spec.template.spec.containers[0].securityContext.runAsUser", value: 2000 }
+      - equal:
+          path: spec.template.spec.securityContext
+          value: { fsGroup: 2000, runAsNonRoot: true, runAsUser: 1000 }
+
+  - it: sets worker, crawler and forge one at a time, over the chart-wide context
+    set: &perService
+      worker.securityContext.readOnlyRootFilesystem: true
+      worker.podSecurityContext.seccompProfile.type: RuntimeDefault
+      worker.automountServiceAccountToken: false
+    template: templates/deployment-worker.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value: *apiContext
+      - equal: { path: spec.template.spec.securityContext.seccompProfile.type, value: RuntimeDefault }
+      - equal: { path: spec.template.spec.securityContext.runAsUser, value: 1000 }
+      - equal: { path: spec.template.spec.automountServiceAccountToken, value: false }
+
+  - it: keeps one service's settings out of the others
+    set: *perService
+    templates:
+      - templates/deployment-crawler.yaml
+      - templates/deployment-forge.yaml
+    asserts:
+      - equal: { path: "spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem", value: false }
+      - notExists: { path: spec.template.spec.securityContext.seccompProfile }
+      - notExists: { path: spec.template.spec.automountServiceAccountToken }
+
+  - it: sets the crawler
+    template: templates/deployment-crawler.yaml
+    set:
+      crawler.securityContext.readOnlyRootFilesystem: true
+      crawler.podSecurityContext.fsGroup: 2000
+      crawler.automountServiceAccountToken: false
+    asserts:
+      - equal: { path: "spec.template.spec.containers[0].securityContext", value: *apiContext }
+      - equal: { path: spec.template.spec.securityContext.fsGroup, value: 2000 }
+      - equal: { path: spec.template.spec.automountServiceAccountToken, value: false }
+
+  - it: sets forge
+    template: templates/deployment-forge.yaml
+    set:
+      forge.securityContext.readOnlyRootFilesystem: true
+      forge.podSecurityContext.fsGroup: 2000
+      forge.automountServiceAccountToken: false
+    asserts:
+      - equal: { path: "spec.template.spec.containers[0].securityContext", value: *apiContext }
+      - equal: { path: spec.template.spec.securityContext.fsGroup, value: 2000 }
+      - equal: { path: spec.template.spec.automountServiceAccountToken, value: false }
+
+  - it: refuses a token setting that isn't true or false
+    template: templates/deployment-api.yaml
+    set:
+      api.automountServiceAccountToken: "no"
+    asserts:
+      - failedTemplate:
+          errorPattern: automountServiceAccountToken

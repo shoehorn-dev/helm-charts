@@ -106,6 +106,27 @@ data:
   MANIFEST_MIRROR_ENABLED: {{ .Values.api.env.MANIFEST_MIRROR_ENABLED | quote }}
   {{- end }}
 
+  # Addons. An upgrade with --reuse-values from an older chart has no addons block, or one
+  # with only the keys that were set. A key that isn't set is left out: the API's own
+  # defaults are the same, and it refuses "0" for a maximum.
+  {{- with .Values.addons }}
+  {{- if not (kindIs "invalid" .enabled) }}
+  ADDONS_ENABLED: {{ .enabled | quote }}
+  {{- end }}
+  {{- with .maxMemoryMb }}
+  ADDONS_MAX_MEMORY_MB: {{ int . | quote }}
+  {{- end }}
+  {{- with .maxRouteSeconds }}
+  ADDONS_MAX_ROUTE_SECONDS: {{ int . | quote }}
+  {{- end }}
+  {{- with .maxHttpPerMinute }}
+  ADDONS_MAX_HTTP_PER_MINUTE: {{ int . | quote }}
+  {{- end }}
+  {{- with .privateHosts }}
+  ADDONS_PRIVATE_HOSTS: {{ join "," . | quote }}
+  {{- end }}
+  {{- end }}
+
   # SMTP
   {{- if .Values.smtp.enabled }}
   SMTP_ENABLED: "true"

@@ -108,6 +108,8 @@ registryCredentials:
   existingDockerConfigJson: ""
 
 replicaCount:
+  # Before Shoehorn 0.8.0, keep api at 1 (and api.autoscaling off) if you use
+  # addons: there, a change to an addon reaches only the API pod that got the request.
   api: 1
   web: 1
   worker: 1
@@ -204,6 +206,35 @@ notifications:
   #     name: shoehorn-notif-secrets
   #     key: slack-prod
 
+# Addons run in the API. These settings hold for the whole install.
+addons:
+  # false: no addon code runs. Installed addons keep their config, secrets and
+  # entities, and start again when you set it back to true.
+  enabled: true
+  # Hosts on your private network that addons may call, such as a self-hosted
+  # GitLab or Jira. Host names only; *.corp.example covers every subdomain. The
+  # addon's manifest has to list the host too. Every other private address is
+  # refused, and loopback and cloud metadata always are.
+  privateHosts: []
+  # - gitlab.corp.example
+  # Proxy for addons' HTTP calls, for a cluster that reaches the internet only
+  # through one. The pod's HTTPS_PROXY isn't used, and privateHosts are called
+  # directly. The proxy looks the names up, so it has to refuse private and
+  # cloud metadata addresses.
+  httpsProxy: ""            # e.g. http://proxy.example.com:3128
+  # For a proxy URL with a password. Wins over httpsProxy.
+  httpsProxySecretRef:
+    name: ""                # defaults to secret.defaultName
+    key: ""
+  # The most an addon gets when its manifest asks for more than the defaults
+  # (64 MB, 5 seconds, 120 requests).
+  # Addon runs share 45% of the API pod's memory limit: 460 MB of the default
+  # 1Gi. A maxMemoryMb over half of that share lets one run crowd out the other
+  # addons, so raise api.resources.limits.memory when you raise it.
+  maxMemoryMb: 128        # memory for one run, 32 to 512
+  maxRouteSeconds: 30     # time for one route or webhook call, 1 to 30
+  maxHttpPerMinute: 300   # HTTP requests one addon makes a minute, 1 to 3000
+
 # API Gateway
 api:
   name: api
@@ -212,6 +243,14 @@ api:
   # takes about 10s to flush events, metrics and traces. Keep it at 45 or more;
   # Kubernetes' default grace period is 30s.
   terminationGracePeriodSeconds: 45
+  # The API runs addon code, so its root filesystem is read-only and its pod
+  # gets no Kubernetes API token. The API needs neither. Set the token to true
+  # if a sidecar in the pod reads it, such as the Vault Agent injector.
+  automountServiceAccountToken: false
+  # Keys set here win over the chart-wide securityContext, for every container
+  # in the API pod. api.podSecurityContext does the same for podSecurityContext.
+  securityContext:
+    readOnlyRootFilesystem: true
   annotations: {}
     # team: "platform-team"
     # repositoryUrl: "https://github.com/org/shoehorn-api"
@@ -849,6 +888,10 @@ serviceAccount:
   annotations: {}
   name: ""
 
+# podSecurityContext and securityContext apply to api, worker, crawler and forge.
+# Each of them also takes its own podSecurityContext, securityContext and
+# automountServiceAccountToken, for example worker.securityContext; the keys you
+# set there win over these.
 podSecurityContext:
   fsGroup: 1000
   runAsNonRoot: true
