@@ -181,6 +181,56 @@ tests:
       - failedTemplate:
           errorPattern: addons
 
+  # Before 0.8.0 a change to an addon reached one API pod. Any other tag is left alone.
+  - it: says to run one API replica with addons on an older Shoehorn
+    template: templates/NOTES.txt
+    set:
+      image.tag: v0.7.2
+      replicaCount.api: 2
+    asserts:
+      - matchRegexRaw:
+          pattern: Shoehorn v0\.7\.2 runs addons on one API replica only
+
+  - it: goes by the API's own tag, and by autoscaling
+    template: templates/NOTES.txt
+    set:
+      image.tag: v0.8.0
+      api.image.tag: 0.7.2
+      replicaCount.api: 1
+      api.autoscaling.enabled: true
+      addons: null
+    asserts:
+      - matchRegexRaw:
+          pattern: Addons and API replicas
+
+  - it: says nothing about replicas from 0.8.0
+    template: templates/NOTES.txt
+    set:
+      image.tag: v0.8.0
+      replicaCount.api: 2
+    asserts:
+      - notMatchRegexRaw:
+          pattern: Addons and API replicas
+
+  - it: says nothing about replicas without addons
+    template: templates/NOTES.txt
+    set:
+      image.tag: v0.7.2
+      replicaCount.api: 2
+      addons.enabled: false
+    asserts:
+      - notMatchRegexRaw:
+          pattern: Addons and API replicas
+
+  - it: says nothing about replicas with one replica
+    template: templates/NOTES.txt
+    set:
+      image.tag: v0.7.2
+      replicaCount.api: 1
+    asserts:
+      - notMatchRegexRaw:
+          pattern: Addons and API replicas
+
   # helm upgrade --reuse-values brings the old release's values, without the addons block.
   - it: renders without the addons block, leaving the settings to the API
     template: templates/configmap-backend.yaml

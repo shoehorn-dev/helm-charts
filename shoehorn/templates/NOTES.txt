@@ -59,6 +59,15 @@
    Port-forward is fine for inspecting pod and API health, but the login
    flow will not complete over http://localhost.
 {{- end }}
+{{- $apiTag := .Values.api.image.tag | default .Values.image.tag | default .Chart.AppVersion }}
+{{- if and (regexMatch "^v?0\\.[0-7]\\." $apiTag) (dig "enabled" true (.Values.addons | default dict)) (or .Values.api.autoscaling.enabled (gt (int .Values.replicaCount.api) 1)) }}
+
+ Addons and API replicas
+
+   Shoehorn {{ $apiTag }} runs addons on one API replica only: a change to an
+   addon reaches just the pod that got the request. If you use addons, set
+   replicaCount.api=1 and api.autoscaling.enabled=false, or move to v0.8.0.
+{{- end }}
 
  Operate
 
