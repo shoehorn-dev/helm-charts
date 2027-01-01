@@ -40,6 +40,10 @@ data:
   CRAWLER_GRPC_ADDR: {{ include "shoehorn.crawler.grpc" . }}
   FORGE_GRPC_ADDR: {{ include "shoehorn.forge.grpc" . }}
 
+  # Forge calls the API from mold steps that look something up in Shoehorn or
+  # register an entity.
+  SHOEHORN_API_URL: {{ include "shoehorn.api.url" . }}
+
   # Session & CSRF
   {{- if .Values.auth.session.maxAge }}
   SESSION_MAX_AGE: {{ .Values.auth.session.maxAge | quote }}

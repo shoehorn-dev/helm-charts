@@ -429,6 +429,13 @@ Redpanda broker port - for init-container connectivity checks
 {{- end }}
 
 {{/*
+The API's address inside the cluster
+*/}}
+{{- define "shoehorn.api.url" -}}
+http://{{ include "shoehorn.fullname" . }}-api.{{ .Release.Namespace }}.svc.cluster.local:8080
+{{- end }}
+
+{{/*
 Worker GRPC address
 */}}
 {{- define "shoehorn.worker.grpc" -}}
