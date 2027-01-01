@@ -53,6 +53,10 @@ spec:
         - name: grpc
           containerPort: {{ .Values.worker.env.GRPC_PORT }}
           protocol: TCP
+        # METRICS_PORT in the backend ConfigMap. Prometheus finds a pod by its declared ports.
+        - name: metrics
+          containerPort: 9090
+          protocol: TCP
         envFrom:
         - configMapRef:
             name: {{ include "shoehorn.fullname" . }}-backend

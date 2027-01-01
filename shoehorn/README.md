@@ -223,7 +223,7 @@ Key parameters:
 | `addons.httpsProxy` | Proxy for addons' HTTP calls, such as `http://proxy.example.com:3128`. The pod's `HTTPS_PROXY` isn't used | `""` |
 | `addons.httpsProxySecretRef` | Secret `name` and `key` for a proxy URL with a password. Wins over `httpsProxy` | unset |
 | `addons.maxMemoryMb` | Most memory one addon run may use, 32 to 512. Raise `api.resources.limits.memory` with it: addon runs share 45% of that limit | `128` |
-| `addons.maxRouteSeconds` | Longest an addon route or webhook call may take, 1 to 30 | `30` |
+| `addons.maxRouteSeconds` | Longest an addon route call, webhook call or read may take, 1 to 30 | `30` |
 | `addons.maxHttpPerMinute` | Most HTTP requests one addon may make a minute, 1 to 3000 | `300` |
 | `global.tracing.enabled` | OpenTelemetry tracing | `false` |
 | `global.tracing.otlpEndpoint` | OTLP gRPC endpoint of your collector | `""` |
