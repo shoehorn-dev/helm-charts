@@ -277,7 +277,7 @@
           "description": "Secret key holding the proxy URL. Wins over httpsProxy."
         },
         "maxMemoryMb": { "type": "integer", "minimum": 32, "maximum": 512, "default": 128, "description": "Most memory one addon run may use, in MB" },
-        "maxRouteSeconds": { "type": "integer", "minimum": 1, "maximum": 30, "default": 30, "description": "Longest an addon route or webhook call may take, in seconds" },
+        "maxRouteSeconds": { "type": "integer", "minimum": 1, "maximum": 30, "default": 30, "description": "Longest an addon route call, webhook call or read may take, in seconds" },
         "maxHttpPerMinute": { "type": "integer", "minimum": 1, "maximum": 3000, "default": 300, "description": "Most HTTP requests one addon may make a minute" }
       }
     },
