@@ -1,0 +1,56 @@
+suite: the bundled Redpanda takes as many cores as its limit
+# By itself it starts a thread for every core of the node and splits its memory
+# between them. From about 16 cores there wasn't enough, and it never started.
+templates:
+  - templates/statefulset-redpanda.yaml
+release:
+  name: test-release
+  namespace: test-ns
+set:
+  image.tag: 9.9.9-test
+  global.domain: example.com
+  auth.provider: zitadel
+  auth.zitadel.projectId: test
+  auth.zitadel.clientId: test
+  auth.zitadel.externalUrl: https://example.test
+  secret.defaultName: shoehorn-shared
+tests:
+  - it: starts with the CPU limit, in whole cores
+    documentSelector: &broker
+      path: kind
+      value: StatefulSet
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: [redpanda, start, --overprovisioned, "--smp=$(CPU_LIMIT)"]
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: CPU_LIMIT
+              valueFrom:
+                resourceFieldRef:
+                  resource: limits.cpu
+                  divisor: "1"
+
+  # Kubernetes would fill in the cores of the node.
+  - it: takes two without a CPU limit
+    documentSelector: *broker
+    set:
+      redpanda.resources.limits.cpu: null
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: CPU_LIMIT
+              value: "2"
+
+  - it: takes two without any limits
+    documentSelector: *broker
+    set:
+      redpanda.resources: null
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: CPU_LIMIT
+              value: "2"

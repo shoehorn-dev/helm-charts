@@ -97,6 +97,19 @@ spec:
           {{- end }}
         image: "{{ .Values.redpanda.image.repository }}:{{ .Values.redpanda.image.tag }}"
         imagePullPolicy: {{ .Values.image.pullPolicy }}
+        # By itself Redpanda starts a thread for every core of the node, and runs
+        # out of memory at start from about 16.
+        args: [redpanda, start, --overprovisioned, "--smp=$(CPU_LIMIT)"]
+        env:
+        - name: CPU_LIMIT
+          {{- if dig "limits" "cpu" "" (.Values.redpanda.resources | default dict) }}
+          valueFrom:
+            resourceFieldRef:
+              resource: limits.cpu
+              divisor: "1"
+          {{- else }}
+          value: "2"
+          {{- end }}
         ports:
         {{- if .Values.redpanda.tls.enabled }}
         - name: kafka-tls
