@@ -1,0 +1,64 @@
+suite: Forge's address for the API
+templates:
+  - templates/configmap-backend.yaml
+  - templates/service.yaml
+  - templates/deployment-forge.yaml
+release:
+  name: test-release
+  namespace: test-ns
+set:
+  # Chart refuses to default to :latest, so component renders need an explicit tag.
+  image.tag: 9.9.9-test
+  global.domain: idp.acme.test
+  auth.provider: zitadel
+  auth.zitadel.projectId: test
+  auth.zitadel.clientId: test
+  auth.zitadel.externalUrl: https://example.test
+  secret.defaultName: shoehorn-shared
+tests:
+  # Forge calls the API from mold steps. Without the variable it tried
+  # http://api:8080, a name that only exists in Docker Compose
+  # (shoehorn-platform#938).
+  - it: names the release's own API service
+    template: templates/configmap-backend.yaml
+    asserts:
+      - equal:
+          path: data.SHOEHORN_API_URL
+          value: http://test-release-shoehorn-api.test-ns.svc.cluster.local:8080
+
+  - it: follows fullnameOverride
+    template: templates/configmap-backend.yaml
+    set:
+      fullnameOverride: idp
+    asserts:
+      - equal:
+          path: data.SHOEHORN_API_URL
+          value: http://idp-api.test-ns.svc.cluster.local:8080
+
+  # The address above is only right while the service has this name and port.
+  - it: matches the service
+    template: templates/service.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-release-shoehorn-api
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: test-ns
+      - equal:
+          path: spec.ports[0].port
+          value: 8080
+
+  # Someone who worked around it with the overrides ConfigMap keeps their value:
+  # it is loaded last, and the Deployment doesn't set the variable itself.
+  - it: leaves the overrides ConfigMap the last word
+    template: templates/deployment-forge.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].envFrom[0].configMapRef.name
+          value: test-release-shoehorn-backend
+      - equal:
+          path: spec.template.spec.containers[0].envFrom[1].configMapRef.name
+          value: test-release-shoehorn-backend-overrides
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "SHOEHORN_API_URL")]
