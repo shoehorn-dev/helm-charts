@@ -299,6 +299,7 @@ valkey:
 
 redpanda:
   enabled: true
+  # Redpanda starts as many threads as the CPU limit. 2Gi is enough for 2 of them.
   resources:
     requests:
       cpu: 500m
